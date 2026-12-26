@@ -328,9 +328,14 @@
             </div>
 
             <!-- กล้องสแกนสำหรับหน้าร้าน -->
-            <div id="pos-scanner-wrap" class="hidden p-3 rounded-xl bg-slate-50 border border-slate-200">
+            <div id="pos-scanner-wrap" class="hidden p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
               <div id="pos-barcode-reader" class="w-full max-w-md mx-auto rounded-lg overflow-hidden bg-black"></div>
-              <p class="text-[11px] text-slate-500 mt-1 text-center">ส่องบาร์โค้ดเพื่อเพิ่มสินค้าลงตะกร้าอัตโนมัติ (เช็กซ้ำ 2 รอบเพื่อความแม่นยำ)</p>
+              <div class="flex flex-col sm:flex-row items-center justify-center gap-2 pt-1">
+                <button type="button" id="pos-trigger-scan-btn" onclick="triggerPosManualScan()" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-heading font-semibold text-sm shadow transition">
+                  ⚡ กดสแกนชิ้นนี้
+                </button>
+                <span id="pos-scan-status" class="text-xs text-slate-500">เล็งบาร์โค้ดให้อยู่ในกรอบ แล้วกดปุ่มเพื่อสแกน</span>
+              </div>
             </div>
 
             <!-- ช่องพิมพ์ / ยิงเครื่องบาร์โค้ด -->
@@ -775,6 +780,7 @@
     let isPosScannerRunning = false;
     let posLastCode = '';
     let posLastCount = 0;
+    let posManualArmed = false;
 
     function canEditDelete() {
       return Boolean(currentUser && currentUser.isAdmin === true);
@@ -1925,6 +1931,9 @@
       wrap.classList.remove('hidden');
       btn.textContent = '⏹ ปิดกล้องขาย';
       btn.className = 'px-3.5 py-2 rounded-xl text-sm font-medium bg-rose-600 hover:bg-rose-700 text-white shadow transition';
+      posManualArmed = false;
+      const statusEl = document.getElementById('pos-scan-status');
+      if (statusEl) statusEl.textContent = 'เล็งบาร์โค้ดให้อยู่ในกรอบ แล้วกดปุ่มเพื่อสแกน';
 
       try {
         const supportedFormats = (typeof Html5QrcodeSupportedFormats !== 'undefined')
@@ -1945,6 +1954,7 @@
           { facingMode: 'environment' },
           { fps: 10, qrbox: { width: 240, height: 110 } },
           (decodedText) => {
+            if (!posManualArmed) return;
             const clean = String(decodedText || '').trim();
             if (!clean) return;
             if (clean === posLastCode) {
@@ -1955,8 +1965,14 @@
             }
             if (posLastCount < 2) return;
 
+            posManualArmed = false;
             posLastCode = '';
             posLastCount = 0;
+            const status = document.getElementById('pos-scan-status');
+            if (status) status.textContent = 'สแกนสำเร็จ! เล็งชิ้นถัดไปแล้วกดปุ่มอีกครั้ง';
+            const triggerBtn = document.getElementById('pos-trigger-scan-btn');
+            if (triggerBtn) triggerBtn.textContent = '⚡ กดสแกนชิ้นนี้';
+
             const foundName = findProductNameByCode(clean);
             if (foundName) {
               addToPosCart(foundName);
@@ -1975,6 +1991,20 @@
         btn.className = 'px-3.5 py-2 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow transition';
         showToast('ไม่สามารถเปิดกล้องหน้าร้านได้', true);
       }
+    }
+
+    function triggerPosManualScan() {
+      if (!isPosScannerRunning) {
+        showToast('กรุณากดเปิดกล้องสแกนขายก่อน', true);
+        return;
+      }
+      posManualArmed = true;
+      posLastCode = '';
+      posLastCount = 0;
+      const status = document.getElementById('pos-scan-status');
+      if (status) status.textContent = 'กำลังอ่านบาร์โค้ด... ถือกล้องให้นิ่งสักครู่';
+      const triggerBtn = document.getElementById('pos-trigger-scan-btn');
+      if (triggerBtn) triggerBtn.textContent = '⏳ กำลังสแกน...';
     }
 
     async function checkoutPos() {

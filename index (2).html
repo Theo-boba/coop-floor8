@@ -1,0 +1,1572 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ระบบจัดการเงินสหกรณ์ชั้น 8</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&family=Prompt:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-from: #064e3b;
+      --bg-via: #065f46;
+      --bg-to: #022c22;
+      --card-bg: rgba(255, 255, 255, 0.96);
+      --accent: #059669;
+      --accent-dark: #064e3b;
+      --nav-bg: rgba(6, 78, 59, 0.85);
+    }
+
+    body[data-theme="emerald"] {
+      --bg-from: #064e3b;
+      --bg-via: #065f46;
+      --bg-to: #022c22;
+      --card-bg: rgba(255, 255, 255, 0.96);
+      --accent: #059669;
+      --accent-dark: #064e3b;
+      --nav-bg: rgba(6, 78, 59, 0.9);
+    }
+
+    body[data-theme="navy"] {
+      --bg-from: #0f172a;
+      --bg-via: #1e3a8a;
+      --bg-to: #0c4a6e;
+      --card-bg: rgba(255, 255, 255, 0.96);
+      --accent: #2563eb;
+      --accent-dark: #1e3a8a;
+      --nav-bg: rgba(15, 23, 42, 0.92);
+    }
+
+    body[data-theme="indigo"] {
+      --bg-from: #2e1065;
+      --bg-via: #4c1d95;
+      --bg-to: #1e1b4b;
+      --card-bg: rgba(255, 255, 255, 0.96);
+      --accent: #7c3aed;
+      --accent-dark: #4c1d95;
+      --nav-bg: rgba(46, 16, 101, 0.92);
+    }
+
+    body[data-theme="sunset"] {
+      --bg-from: #78350f;
+      --bg-via: #b45309;
+      --bg-to: #451a03;
+      --card-bg: rgba(255, 255, 255, 0.96);
+      --accent: #d97706;
+      --accent-dark: #92400e;
+      --nav-bg: rgba(120, 53, 15, 0.92);
+    }
+
+    body[data-theme="slate"] {
+      --bg-from: #f1f5f9;
+      --bg-via: #e2e8f0;
+      --bg-to: #cbd5e1;
+      --card-bg: #ffffff;
+      --accent: #334155;
+      --accent-dark: #0f172a;
+      --nav-bg: rgba(255, 255, 255, 0.95);
+    }
+
+    body {
+      font-family: 'Noto Sans Thai', 'Inter', sans-serif;
+      background: linear-gradient(135deg, var(--bg-from) 0%, var(--bg-via) 50%, var(--bg-to) 100%);
+      min-height: 100vh;
+      color: #1e293b;
+      transition: background 0.3s ease;
+    }
+
+    h1, h2, h3, .font-heading {
+      font-family: 'Prompt', 'Noto Sans Thai', sans-serif;
+    }
+
+    .glass-card {
+      background: var(--card-bg);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.45);
+      box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.25);
+    }
+
+    .top-nav {
+      background: var(--nav-bg);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+    }
+
+    body[data-theme="slate"] .top-nav {
+      color: #0f172a;
+      border-bottom: 1px solid #cbd5e1;
+    }
+    body[data-theme="slate"] .top-nav .nav-text {
+      color: #0f172a !important;
+    }
+    body[data-theme="slate"] .top-nav .nav-subtext {
+      color: #475569 !important;
+    }
+
+    .tab-btn {
+      transition: all 0.2s ease;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #ffffff !important;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+    }
+  </style>
+</head>
+<body data-theme="emerald" class="antialiased">
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden max-w-sm px-4 py-3 rounded-xl shadow-xl text-white text-sm font-medium transition-all"></div>
+
+  <!-- ==================== LOGIN SCREEN ==================== -->
+  <div id="login-screen" class="min-h-screen flex items-center justify-center p-4">
+    <div class="glass-card w-full max-w-md rounded-3xl p-8">
+      <div class="text-center mb-6">
+        <div class="w-16 h-16 mx-auto mb-3 rounded-2xl bg-gradient-to-br from-emerald-600 to-emerald-900 text-white flex items-center justify-center text-3xl shadow-lg">
+          🏦
+        </div>
+        <h1 class="text-2xl font-heading font-bold text-slate-800">สหกรณ์ชั้น 8</h1>
+        <p class="text-sm text-slate-500 mt-1">ระบบจัดการบัญชี หุ้น และข้อมูลการเงิน</p>
+      </div>
+
+      <!-- สลับแท็บ เข้าสู่ระบบ / สร้างบัญชี -->
+      <div class="grid grid-cols-2 gap-1 p-1 mb-5 bg-slate-100 rounded-xl">
+        <button type="button" id="auth-tab-login" onclick="switchAuthTab('login')" class="py-2 rounded-lg text-sm font-heading font-medium bg-white text-emerald-800 shadow-sm transition">
+          เข้าสู่ระบบ
+        </button>
+        <button type="button" id="auth-tab-register" onclick="switchAuthTab('register')" class="py-2 rounded-lg text-sm font-heading font-medium text-slate-500 hover:text-slate-700 transition">
+          สร้างบัญชีใหม่
+        </button>
+      </div>
+
+      <form id="login-form" class="space-y-4">
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">ชื่อผู้ใช้ (Username)</label>
+          <input type="text" id="login-username" required placeholder="เช่น ธีโอ" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 outline-none" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">รหัสผ่าน</label>
+          <input type="password" id="login-password" required placeholder="กรอกรหัสผ่าน" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 outline-none" />
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-900 hover:from-emerald-600 hover:to-emerald-800 text-white font-heading font-semibold shadow-lg transition">
+          เข้าสู่ระบบ
+        </button>
+      </form>
+
+      <!-- ฟอร์มสร้างบัญชีใหม่ -->
+      <form id="register-form" class="hidden space-y-4">
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">ชื่อผู้ใช้ (Username)</label>
+          <input type="text" id="reg-username" required placeholder="ตั้งชื่อผู้ใช้ (ไม่ซ้ำกับคนอื่น)" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 outline-none" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">ฝ่าย / ตำแหน่ง (Role)</label>
+          <select id="reg-role" required class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 outline-none">
+            <option value="ฝ่ายการเงินและบัญชี">ฝ่ายการเงินและบัญชี</option>
+            <option value="ฝ่ายการตลาด">ฝ่ายการตลาด</option>
+            <option value="ฝ่ายจัดซื้อและคลังสินค้า">ฝ่ายจัดซื้อและคลังสินค้า</option>
+            <option value="ฝ่ายขายและบริการ">ฝ่ายขายและบริการ</option>
+            <option value="สมาชิกทั่วไป">สมาชิกทั่วไป</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">รหัสผ่าน</label>
+          <input type="password" id="reg-password" required placeholder="ตั้งรหัสผ่าน" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 outline-none" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">ยืนยันรหัสผ่าน</label>
+          <input type="password" id="reg-confirm" required placeholder="กรอกรหัสผ่านอีกครั้ง" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 outline-none" />
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-900 hover:from-emerald-600 hover:to-emerald-800 text-white font-heading font-semibold shadow-lg transition">
+          สร้างบัญชีใหม่
+        </button>
+      </form>
+
+      <div class="mt-5 pt-4 border-t border-slate-200 text-center text-xs text-slate-500">
+        ซิงค์ข้อมูลอัตโนมัติกับ Google Sheets
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MAIN APP SCREEN ==================== -->
+  <div id="app-screen" class="hidden min-h-screen flex flex-col">
+    <!-- Header / Navbar -->
+    <header class="top-nav sticky top-0 z-30 text-white">
+      <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center text-xl">🏦</div>
+          <div>
+            <h1 class="nav-text font-heading font-bold text-lg leading-tight">ระบบจัดการเงินสหกรณ์ชั้น 8</h1>
+            <p class="nav-subtext text-xs text-white/80" id="user-badge">กำลังโหลด...</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 flex-wrap">
+          <!-- Theme Switcher (5 Designs) -->
+          <select id="theme-switcher" onchange="setTheme(this.value)" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white/95 text-slate-800 border border-slate-200 outline-none cursor-pointer">
+            <option value="emerald">ธีม 1: เขียวมรกตเข้ม</option>
+            <option value="navy">ธีม 2: น้ำเงินพรีเมียม</option>
+            <option value="indigo">ธีม 3: ม่วงโมเดิร์น</option>
+            <option value="sunset">ธีม 4: ส้มทองอบอุ่น</option>
+            <option value="slate">ธีม 5: มินิมอลขาวคลีน</option>
+          </select>
+
+          <button onclick="syncFromSheets(true)" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-white/20 hover:bg-white/30 transition">
+            🔄 ซิงค์ข้อมูล
+          </button>
+          <button onclick="logout()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-rose-500 hover:bg-rose-600 text-white transition">
+            ออกจากระบบ
+          </button>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <div class="max-w-7xl mx-auto px-4 pb-3 flex gap-2 overflow-x-auto">
+        <button data-tab="dashboard" onclick="switchTab('dashboard')" class="tab-btn active px-4 py-2 rounded-xl text-sm font-medium bg-white/15 hover:bg-white/25 whitespace-nowrap">📊 แดชบอร์ด</button>
+        <button data-tab="add" onclick="switchTab('add')" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-white/15 hover:bg-white/25 whitespace-nowrap">➕ บันทึกรายการ</button>
+        <button data-tab="history" onclick="switchTab('history')" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-white/15 hover:bg-white/25 whitespace-nowrap">📜 ประวัติรายการ</button>
+        <button data-tab="shares" onclick="switchTab('shares')" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-white/15 hover:bg-white/25 whitespace-nowrap">📈 หุ้นสหกรณ์</button>
+        <button data-tab="inventory" onclick="switchTab('inventory')" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-white/15 hover:bg-white/25 whitespace-nowrap">📦 คลังสินค้า</button>
+        <button data-tab="users" id="nav-users" onclick="switchTab('users')" class="tab-btn hidden px-4 py-2 rounded-xl text-sm font-medium bg-white/15 hover:bg-white/25 whitespace-nowrap">👥 จัดการผู้ใช้</button>
+        <button data-tab="sheets" id="nav-sheets" onclick="switchTab('sheets')" class="tab-btn hidden px-4 py-2 rounded-xl text-sm font-medium bg-white/15 hover:bg-white/25 whitespace-nowrap">🔗 เชื่อม Google Sheets</button>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-6 space-y-6">
+
+      <!-- ==================== TAB: DASHBOARD ==================== -->
+      <section id="tab-dashboard" class="space-y-6">
+        <!-- KPI Cards (แสดงยอดรวมทั้งหมดเสมอ) -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="glass-card rounded-2xl p-5 border-l-4 border-emerald-500">
+            <p class="text-sm text-slate-500 font-medium">รายได้รวม</p>
+            <p id="kpi-income" class="text-2xl font-heading font-bold text-emerald-700 mt-1">฿0.00</p>
+          </div>
+          <div class="glass-card rounded-2xl p-5 border-l-4 border-rose-500">
+            <p class="text-sm text-slate-500 font-medium">รายจ่ายรวม</p>
+            <p id="kpi-expense" class="text-2xl font-heading font-bold text-rose-600 mt-1">฿0.00</p>
+          </div>
+          <div class="glass-card rounded-2xl p-5 border-l-4 border-sky-500">
+            <p class="text-sm text-slate-500 font-medium">กำไร / คงเหลือสุทธิ</p>
+            <p id="kpi-balance" class="text-2xl font-heading font-bold text-sky-700 mt-1">฿0.00</p>
+            <p id="kpi-margin" class="text-xs font-medium text-slate-500 mt-1">อัตรากำไร 0.0%</p>
+          </div>
+        </div>
+
+        <!-- Line Chart for Marketing -->
+        <div class="glass-card rounded-2xl p-6">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 class="font-heading font-bold text-lg text-slate-800">กราฟเส้นแนวโน้มการเงิน (สำหรับฝ่ายการตลาด)</h2>
+              <p class="text-xs text-slate-500">เปรียบเทียบรายรับและรายจ่ายตามวันที่</p>
+            </div>
+            <select id="dashboard-date-filter" onchange="renderDashboard()" class="px-3 py-2 rounded-xl text-sm font-medium bg-white text-slate-800 border border-slate-300 outline-none shadow-sm cursor-pointer">
+              <option value="all">ทั้งหมด</option>
+              <option value="today">วันนี้ (รายวัน)</option>
+              <option value="week">สัปดาห์นี้ (รายสัปดาห์)</option>
+              <option value="7">7 วันล่าสุด</option>
+              <option value="30">30 วันล่าสุด</option>
+              <option value="month">เดือนนี้ (รายเดือน)</option>
+              <option value="year">ปีนี้ (รายปี)</option>
+            </select>
+          </div>
+          <div class="relative w-full h-72 sm:h-96">
+            <canvas id="marketingChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Category Bar Chart -->
+        <div class="glass-card rounded-2xl p-6">
+          <div class="mb-4">
+            <h2 class="font-heading font-bold text-lg text-slate-800">เปรียบเทียบรายรับ - รายจ่ายตามหมวดหมู่</h2>
+            <p class="text-xs text-slate-500">ดูว่าเงินเข้า-ออกมากที่สุดในหมวดไหน</p>
+          </div>
+          <div class="relative w-full h-72">
+            <canvas id="categoryChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Recent 5 Activity -->
+        <div class="glass-card rounded-2xl p-6">
+          <h2 class="font-heading font-bold text-lg text-slate-800 mb-4">รายการล่าสุด 5 รายการ</h2>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-100 text-slate-600">
+                  <th class="p-3 rounded-tl-xl">วันที่</th>
+                  <th class="p-3">ผู้บันทึก</th>
+                  <th class="p-3">หมวดหมู่</th>
+                  <th class="p-3 text-right">จำนวนเงิน</th>
+                  <th class="p-3 rounded-tr-xl">หมายเหตุ</th>
+                </tr>
+              </thead>
+              <tbody id="recent-tbody" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB: ADD TRANSACTION ==================== -->
+      <section id="tab-add" class="hidden max-w-2xl mx-auto">
+        <div class="glass-card rounded-2xl p-6">
+          <h2 class="font-heading font-bold text-xl text-slate-800 mb-4">บันทึกรายรับ - รายจ่าย</h2>
+          <form id="tx-form" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1">วันที่</label>
+              <input type="date" id="tx-date" required class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1">ผู้บันทึก / สมาชิก</label>
+              <input type="text" id="tx-member" required readonly placeholder="ชื่อผู้ทำรายการ" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-100 text-slate-700 focus:ring-2 focus:ring-emerald-500 outline-none cursor-not-allowed" />
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1">ประเภท</label>
+              <select id="tx-type" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 outline-none">
+                <option value="income">รายรับ (+)</option>
+                <option value="expense">รายจ่าย (-)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1">หมวดหมู่</label>
+              <select id="tx-category" required class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 outline-none">
+                <option value="ขายสินค้า">ขายสินค้า</option>
+                <option value="ซื้อสินค้า/วัตถุดิบ">ซื้อสินค้า/วัตถุดิบ</option>
+                <option value="อุปกรณ์สหกรณ์">อุปกรณ์สหกรณ์</option>
+                <option value="ค่าขนส่ง">ค่าขนส่ง</option>
+                <option value="อื่นๆ">อื่นๆ</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1">จำนวนเงิน (บาท)</label>
+              <input type="number" step="0.01" min="0.01" id="tx-amount" required placeholder="0.00" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1">หมายเหตุ</label>
+              <input type="text" id="tx-note" placeholder="รายละเอียดเพิ่มเติม (ถ้ามี)" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 outline-none" />
+            </div>
+            <div class="sm:col-span-2 pt-2">
+              <button type="submit" id="tx-submit-btn" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-900 hover:from-emerald-600 hover:to-emerald-800 text-white font-heading font-medium shadow transition">
+                บันทึกรายการ
+              </button>
+              <button type="button" id="tx-cancel-edit-btn" onclick="cancelEditTx()" class="hidden w-full mt-2 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-heading font-medium transition">
+                ยกเลิกการแก้ไข
+              </button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- ==================== TAB: HISTORY ==================== -->
+      <section id="tab-history" class="hidden space-y-4">
+        <div class="glass-card rounded-2xl p-6">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <h2 class="font-heading font-bold text-xl text-slate-800">ประวัติรายการรายรับ - รายจ่าย</h2>
+            <input type="text" id="history-search" oninput="renderHistory()" placeholder="ค้นหาชื่อ / หมวดหมู่ / หมายเหตุ..." class="w-full sm:w-72 px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-100 text-slate-600">
+                  <th class="p-3 rounded-tl-xl">วันที่</th>
+                  <th class="p-3">ผู้บันทึก</th>
+                  <th class="p-3">หมวดหมู่</th>
+                  <th class="p-3 text-right">จำนวนเงิน</th>
+                  <th class="p-3">หมายเหตุ</th>
+                  <th class="p-3 text-center rounded-tr-xl">จัดการ</th>
+                </tr>
+              </thead>
+              <tbody id="history-tbody" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB: SHARES ==================== -->
+      <section id="tab-shares" class="hidden space-y-6">
+        <!-- Share KPI -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="glass-card rounded-2xl p-5">
+            <p class="text-sm text-slate-500">จำนวนหุ้นทั้งหมด</p>
+            <p id="share-kpi-qty" class="text-2xl font-heading font-bold text-emerald-700 mt-1">0 หุ้น</p>
+          </div>
+          <div class="glass-card rounded-2xl p-5">
+            <p class="text-sm text-slate-500">มูลค่าทุนเรือนหุ้นรวม</p>
+            <p id="share-kpi-value" class="text-2xl font-heading font-bold text-sky-700 mt-1">฿0.00</p>
+          </div>
+          <div class="glass-card rounded-2xl p-5">
+            <p class="text-sm text-slate-500">จำนวนผู้ถือหุ้น</p>
+            <p id="share-kpi-members" class="text-2xl font-heading font-bold text-indigo-700 mt-1">0 คน</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <!-- Share Form -->
+          <div class="glass-card rounded-2xl p-6">
+            <h2 class="font-heading font-bold text-lg text-slate-800 mb-4">บันทึกการซื้อหุ้น</h2>
+            <form id="share-form" class="space-y-4">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-sm font-medium text-slate-700 mb-1">วันที่ซื้อ</label>
+                  <input type="date" id="share-date" required class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none" />
+                </div>
+                <div>
+                  <label class="block text-sm font-medium text-slate-700 mb-1">ชื่อผู้ถือหุ้น</label>
+                  <input type="text" id="share-member" required readonly placeholder="เช่น ธีโอ" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-100 text-slate-700 outline-none cursor-not-allowed" />
+                </div>
+                <div>
+                  <label class="block text-sm font-medium text-slate-700 mb-1">จำนวนหุ้น</label>
+                  <input type="number" min="1" id="share-qty" oninput="calcShareTotal()" required placeholder="10" class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none" />
+                </div>
+                <div>
+                  <label class="block text-sm font-medium text-slate-700 mb-1">ราคาต่อหุ้น (บาท)</label>
+                  <input type="number" step="0.01" min="1" id="share-price" value="50" oninput="calcShareTotal()" required class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none" />
+                </div>
+              </div>
+              <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex justify-between items-center">
+                <span class="text-sm text-emerald-800 font-medium">มูลค่ารวม:</span>
+                <span id="share-total-preview" class="text-lg font-heading font-bold text-emerald-700">฿0.00</span>
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-slate-700 mb-1">หมายเหตุ</label>
+                <input type="text" id="share-note" placeholder="เช่น ซื้อหุ้นรอบแรก" class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none" />
+              </div>
+              <button type="submit" id="share-submit-btn" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-900 hover:from-emerald-600 hover:to-emerald-800 text-white font-heading font-medium shadow transition">
+                บันทึกการซื้อหุ้น
+              </button>
+              <button type="button" id="share-cancel-edit-btn" onclick="cancelEditShare()" class="hidden w-full mt-2 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-heading font-medium transition">
+                ยกเลิกการแก้ไข
+              </button>
+            </form>
+          </div>
+
+          <!-- Share Chart -->
+          <div class="glass-card rounded-2xl p-6 flex flex-col">
+            <h2 class="font-heading font-bold text-lg text-slate-800 mb-4">สัดส่วนการถือหุ้น (%)</h2>
+            <div class="relative flex-1 min-h-[260px]">
+              <canvas id="shareChart"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Share History Table -->
+        <div class="glass-card rounded-2xl p-6">
+          <h2 class="font-heading font-bold text-lg text-slate-800 mb-4">ประวัติการซื้อหุ้น</h2>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-100 text-slate-600">
+                  <th class="p-3 rounded-tl-xl">วันที่</th>
+                  <th class="p-3">ผู้ถือหุ้น</th>
+                  <th class="p-3 text-right">จำนวนหุ้น</th>
+                  <th class="p-3 text-right">ราคา/หุ้น</th>
+                  <th class="p-3 text-right">มูลค่ารวม</th>
+                  <th class="p-3">หมายเหตุ</th>
+                  <th class="p-3 text-center rounded-tr-xl">จัดการ</th>
+                </tr>
+              </thead>
+              <tbody id="share-history-tbody" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB: INVENTORY ==================== -->
+      <section id="tab-inventory" class="hidden space-y-6">
+        <!-- KPI Cards -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="glass-card rounded-2xl p-5 border-l-4 border-indigo-500">
+            <p class="text-xs sm:text-sm text-slate-500 font-medium">รายการสินค้า (SKU)</p>
+            <p id="inv-kpi-sku" class="text-2xl font-heading font-bold text-indigo-700 mt-1">0</p>
+          </div>
+          <div class="glass-card rounded-2xl p-5 border-l-4 border-amber-500">
+            <p class="text-xs sm:text-sm text-slate-500 font-medium">สินค้าใกล้หมด (≤ 5)</p>
+            <p id="inv-kpi-low" class="text-2xl font-heading font-bold text-amber-600 mt-1">0</p>
+          </div>
+          <div class="glass-card rounded-2xl p-5 border-l-4 border-sky-500">
+            <p class="text-xs sm:text-sm text-slate-500 font-medium">มูลค่าทุนในคลัง</p>
+            <p id="inv-kpi-cost" class="text-2xl font-heading font-bold text-sky-700 mt-1">฿0.00</p>
+          </div>
+          <div class="glass-card rounded-2xl p-5 border-l-4 border-emerald-500">
+            <p class="text-xs sm:text-sm text-slate-500 font-medium">กำไรที่คาดว่าจะได้</p>
+            <p id="inv-kpi-profit" class="text-2xl font-heading font-bold text-emerald-700 mt-1">฿0.00</p>
+          </div>
+        </div>
+
+        <!-- Form & Summary -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div class="glass-card rounded-2xl p-6 lg:col-span-1">
+            <h2 class="font-heading font-bold text-lg text-slate-800 mb-4">บันทึกสินค้าเข้า / ออก</h2>
+            <form id="inv-form" class="space-y-3">
+              <!-- ระบบสแกนบาร์โค้ดลด Human Error -->
+              <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <label class="text-xs font-semibold text-slate-700">รหัสบาร์โค้ด / SKU (รองรับเครื่องยิง)</label>
+                  <button type="button" id="barcode-toggle-btn" onclick="toggleBarcodeScanner()" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white transition">
+                    📷 เปิดกล้องสแกน
+                  </button>
+                </div>
+                <input type="text" id="inv-barcode" oninput="lookupBarcode(this.value)" placeholder="ยิงบาร์โค้ด หรือกดปุ่มเปิดกล้อง" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm outline-none focus:ring-2 focus:ring-indigo-500" />
+                <div id="barcode-reader-wrap" class="hidden pt-2">
+                  <div id="barcode-reader" class="w-full rounded-lg overflow-hidden bg-black"></div>
+                  <p class="text-[11px] text-slate-500 mt-1 text-center">ส่องบาร์โค้ดให้อยู่ในกรอบ ระบบจะดึงข้อมูลสินค้าให้อัตโนมัติ</p>
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-sm font-medium text-slate-700 mb-1">ชื่อสินค้า</label>
+                <input type="text" id="inv-name" required list="inv-name-list" oninput="updateInvPrevQty()" placeholder="เช่น น้ำดื่ม, ขนมปัง" class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-emerald-500" />
+                <datalist id="inv-name-list"></datalist>
+                <p id="inv-prev-hint" class="text-xs text-slate-500 mt-1">ยอดคงเหลือล่าสุดในระบบ: -</p>
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-slate-700 mb-1">ประเภทรายการ</label>
+                <select id="inv-category" class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-emerald-500">
+                  <option value="สินค้าเข้า (+)">สินค้าเข้า (+)</option>
+                  <option value="ขายออก (-)">ขายออก (-)</option>
+                  <option value="ของเสีย/ชำรุด (-)">ของเสีย/ชำรุด (-)</option>
+                  <option value="ตรวจนับสต็อก">ตรวจนับสต็อก</option>
+                </select>
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-sm font-medium text-slate-700 mb-1">จำนวน (+/-)</label>
+                  <input type="number" id="inv-qty" required placeholder="เช่น 10 หรือ -2" class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-emerald-500" />
+                </div>
+                <div>
+                  <label class="block text-sm font-medium text-slate-700 mb-1">คงเหลือจริง (ถ้ามี)</label>
+                  <input type="number" id="inv-qtyleft" placeholder="คำนวณอัตโนมัติ" class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-emerald-500" />
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-sm font-medium text-slate-700 mb-1">ทุน/ชิ้น (บาท)</label>
+                  <input type="number" step="0.01" min="0" id="inv-cost" value="0" class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-emerald-500" />
+                </div>
+                <div>
+                  <label class="block text-sm font-medium text-slate-700 mb-1">ราคาขาย/ชิ้น (บาท)</label>
+                  <input type="number" step="0.01" min="0" id="inv-price" value="0" class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-emerald-500" />
+                </div>
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-slate-700 mb-1">หมายเหตุ</label>
+                <input type="text" id="inv-note" placeholder="รายละเอียดเพิ่มเติม (ถ้ามี)" class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-emerald-500" />
+              </div>
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-900 hover:from-emerald-600 hover:to-emerald-800 text-white font-heading font-medium shadow transition">
+                บันทึกคลังสินค้า
+              </button>
+            </form>
+          </div>
+
+          <div class="glass-card rounded-2xl p-6 lg:col-span-2">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <h2 class="font-heading font-bold text-lg text-slate-800">สรุปสินค้าคงเหลือปัจจุบัน</h2>
+              <input type="text" id="inv-search" oninput="renderInventory()" placeholder="ค้นหาชื่อสินค้า..." class="w-full sm:w-56 px-3 py-1.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-sm text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-100 text-slate-600">
+                    <th class="p-3 rounded-tl-xl">ชื่อสินค้า</th>
+                    <th class="p-3 text-right">คงเหลือ</th>
+                    <th class="p-3 text-right">ทุน/ชิ้น</th>
+                    <th class="p-3 text-right">ราคาขาย</th>
+                    <th class="p-3 text-right">มูลค่าทุน</th>
+                    <th class="p-3 text-center rounded-tr-xl">สถานะ</th>
+                  </tr>
+                </thead>
+                <tbody id="inv-summary-tbody" class="divide-y divide-slate-200"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Inventory History Table -->
+        <div class="glass-card rounded-2xl p-6">
+          <h2 class="font-heading font-bold text-lg text-slate-800 mb-4">ประวัติการเคลื่อนไหวคลังสินค้า</h2>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-100 text-slate-600">
+                  <th class="p-3 rounded-tl-xl">วัน-เวลา</th>
+                  <th class="p-3">ชื่อสินค้า</th>
+                  <th class="p-3">ประเภท</th>
+                  <th class="p-3 text-right">จำนวน</th>
+                  <th class="p-3 text-right">คงเหลือ</th>
+                  <th class="p-3">หมายเหตุ</th>
+                </tr>
+              </thead>
+              <tbody id="inv-history-tbody" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB: USERS (ADMIN ONLY) ==================== -->
+      <section id="tab-users" class="hidden space-y-6">
+        <div class="glass-card rounded-2xl p-6">
+          <h2 class="font-heading font-bold text-xl text-slate-800 mb-4">เพิ่มบัญชีผู้ใช้ใหม่</h2>
+          <form id="user-form" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Username</label>
+              <input type="text" id="new-username" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">รหัสผ่าน</label>
+              <input type="text" id="new-password" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">ฝ่าย / ตำแหน่ง (Role)</label>
+              <select id="new-role" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                <option value="ฝ่ายการเงินและบัญชี">ฝ่ายการเงินและบัญชี</option>
+                <option value="ฝ่ายการตลาด">ฝ่ายการตลาด</option>
+                <option value="ฝ่ายจัดซื้อและคลังสินค้า">ฝ่ายจัดซื้อและคลังสินค้า</option>
+                <option value="ฝ่ายขายและบริการ">ฝ่ายขายและบริการ</option>
+                <option value="สมาชิกทั่วไป">สมาชิกทั่วไป</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">สิทธิ์</label>
+              <select id="new-isadmin" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                <option value="false">สมาชิกทั่วไป</option>
+                <option value="true">Admin</option>
+              </select>
+            </div>
+            <button type="submit" class="py-2 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-medium text-sm">เพิ่มผู้ใช้</button>
+          </form>
+        </div>
+
+        <div class="glass-card rounded-2xl p-6">
+          <h2 class="font-heading font-bold text-lg text-slate-800 mb-4">รายชื่อผู้ใช้ในระบบ</h2>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-100 text-slate-600">
+                  <th class="p-3 rounded-tl-xl">Username</th>
+                  <th class="p-3">ฝ่าย / ตำแหน่ง (Role)</th>
+                  <th class="p-3">สิทธิ์</th>
+                  <th class="p-3">สถานะ</th>
+                  <th class="p-3 text-center rounded-tr-xl">จัดการ</th>
+                </tr>
+              </thead>
+              <tbody id="users-tbody" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB: SHEETS (ADMIN ONLY) ==================== -->
+      <section id="tab-sheets" class="hidden max-w-2xl mx-auto">
+        <div class="glass-card rounded-2xl p-6 space-y-4">
+          <h2 class="font-heading font-bold text-xl text-slate-800">เชื่อมต่อ Google Sheets</h2>
+          <p class="text-sm text-slate-500">URL ของ Google Apps Script Web App ที่ใช้งานอยู่ในปัจจุบัน</p>
+          <input type="url" id="sheets-url-input" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none" />
+          <div class="flex gap-2">
+            <button onclick="saveSheetsUrl()" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium">บันทึก URL</button>
+            <button onclick="syncFromSheets(true)" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-medium">ทดสอบซิงค์ข้อมูล</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const DEFAULT_SHEETS_URL = 'https://script.google.com/macros/s/AKfycbyMl9NQYy10JxfhqQ67Jo_rqzqnEzch16apZKLHe_PZszfyaMbxnELBezpFBqEwPobNlg/exec';
+
+    let sheetsUrl = localStorage.getItem('coop_sheets_url') || DEFAULT_SHEETS_URL;
+    let currentUser = JSON.parse(localStorage.getItem('coop_user') || 'null');
+    let transactions = JSON.parse(localStorage.getItem('coop_tx') || '[]');
+    let shares = JSON.parse(localStorage.getItem('coop_shares') || '[]');
+    let inventory = JSON.parse(localStorage.getItem('coop_inventory') || '[]');
+    let users = JSON.parse(localStorage.getItem('coop_users') || '[]');
+
+    let marketingChart = null;
+    let categoryChart = null;
+    let shareChart = null;
+    let html5QrCode = null;
+    let isScannerRunning = false;
+    let barcodeMap = JSON.parse(localStorage.getItem('coop_barcode_map') || '{}');
+    let editingTxIndex = null;
+    let editingShareIndex = null;
+
+    function canEditDelete() {
+      return Boolean(currentUser && currentUser.isAdmin === true);
+    }
+
+    function setTheme(themeName) {
+      document.body.setAttribute('data-theme', themeName);
+      localStorage.setItem('coop_theme', themeName);
+      const sel = document.getElementById('theme-switcher');
+      if (sel) sel.value = themeName;
+    }
+
+    function todayStr() {
+      return new Date().toISOString().split('T')[0];
+    }
+
+    function fmtMoney(n) {
+      return '฿' + (Number(n) || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function showToast(msg, isError = false) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = `fixed bottom-5 right-5 z-50 max-w-sm px-4 py-3 rounded-xl shadow-xl text-white text-sm font-medium transition-all ${isError ? 'bg-rose-600' : 'bg-emerald-700'}`;
+      el.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
+    }
+
+    async function sendToSheet(params) {
+      if (!sheetsUrl) {
+        showToast('ยังไม่ได้ตั้งค่า Google Sheets URL', true);
+        return false;
+      }
+      try {
+        const qs = new URLSearchParams(params).toString();
+        await fetch(`${sheetsUrl}?${qs}`, { method: 'GET', mode: 'no-cors' });
+        return true;
+      } catch (err) {
+        console.error(err);
+        showToast('ส่งข้อมูลขึ้น Google Sheets ไม่สำเร็จ', true);
+        return false;
+      }
+    }
+
+    async function syncFromSheets(notify = false) {
+      if (!sheetsUrl) return;
+      try {
+        const [txRes, shareRes, invRes, userRes] = await Promise.all([
+          fetch(`${sheetsUrl}?sheet=transactions`),
+          fetch(`${sheetsUrl}?sheet=shares`),
+          fetch(`${sheetsUrl}?sheet=inventory`),
+          fetch(`${sheetsUrl}?sheet=users`)
+        ]);
+        const txData = await txRes.json();
+        const shareData = await shareRes.json();
+        const invData = await invRes.json();
+        const userData = await userRes.json();
+
+        if (Array.isArray(txData)) {
+          transactions = txData;
+          localStorage.setItem('coop_tx', JSON.stringify(transactions));
+        }
+        if (Array.isArray(shareData)) {
+          shares = shareData;
+          localStorage.setItem('coop_shares', JSON.stringify(shares));
+        }
+        if (Array.isArray(invData)) {
+          inventory = invData;
+          localStorage.setItem('coop_inventory', JSON.stringify(inventory));
+        }
+        if (Array.isArray(userData)) {
+          users = userData;
+          localStorage.setItem('coop_users', JSON.stringify(users));
+        }
+        renderAll();
+        if (notify) showToast('ซิงค์ข้อมูลจาก Google Sheets สำเร็จ');
+      } catch (err) {
+        console.error(err);
+        if (notify) showToast('ซิงค์ข้อมูลจาก Google Sheets ไม่สำเร็จ', true);
+      }
+    }
+
+    // Login
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const username = document.getElementById('login-username').value.trim().toLowerCase();
+      const password = document.getElementById('login-password').value;
+
+      if (users.length === 0) {
+        await syncFromSheets(false);
+      }
+
+      const defaultAdmins = [
+        { username: 'ธีโอ', password: '135797531', displayName: 'ธีโอ', role: 'ฝ่ายการเงินและบัญชี', isAdmin: true, isBanned: false },
+        { username: 'ภูเขา', password: '135797531', displayName: 'ภูเขา', role: 'ฝ่ายการเงินและบัญชี', isAdmin: true, isBanned: false },
+        { username: 'แดเนียล', password: '135797531', displayName: 'แดเนียล', role: 'ฝ่ายการเงินและบัญชี', isAdmin: true, isBanned: false }
+      ];
+
+      const pool = [...users, ...defaultAdmins];
+      const found = pool.find(u => String(u.username).trim().toLowerCase() === username && String(u.password) === password);
+
+      if (!found) {
+        showToast('ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง', true);
+        return;
+      }
+      if (found.isBanned) {
+        showToast('บัญชีนี้ถูกระงับการใช้งาน', true);
+        return;
+      }
+
+      currentUser = found;
+      localStorage.setItem('coop_user', JSON.stringify(currentUser));
+      enterApp();
+    });
+
+    function switchAuthTab(mode) {
+      const isLogin = mode === 'login';
+      document.getElementById('login-form').classList.toggle('hidden', !isLogin);
+      document.getElementById('register-form').classList.toggle('hidden', isLogin);
+      document.getElementById('auth-tab-login').className = isLogin
+        ? 'py-2 rounded-lg text-sm font-heading font-medium bg-white text-emerald-800 shadow-sm transition'
+        : 'py-2 rounded-lg text-sm font-heading font-medium text-slate-500 hover:text-slate-700 transition';
+      document.getElementById('auth-tab-register').className = !isLogin
+        ? 'py-2 rounded-lg text-sm font-heading font-medium bg-white text-emerald-800 shadow-sm transition'
+        : 'py-2 rounded-lg text-sm font-heading font-medium text-slate-500 hover:text-slate-700 transition';
+    }
+
+    // Register (สร้างบัญชีใหม่)
+    document.getElementById('register-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const username = document.getElementById('reg-username').value.trim().toLowerCase();
+      const role = document.getElementById('reg-role').value;
+      const password = document.getElementById('reg-password').value;
+      const confirmPwd = document.getElementById('reg-confirm').value;
+
+      if (!username || !password) {
+        showToast('กรุณากรอกข้อมูลให้ครบถ้วน', true);
+        return;
+      }
+      if (password !== confirmPwd) {
+        showToast('รหัสผ่านและยืนยันรหัสผ่านไม่ตรงกัน', true);
+        return;
+      }
+
+      const defaultAdmins = ['ธีโอ', 'ภูเขา', 'แดเนียล'];
+      const exists = defaultAdmins.includes(username) || users.some(u => String(u.username).trim().toLowerCase() === username);
+      if (exists) {
+        showToast('มีชื่อผู้ใช้นี้อยู่ในระบบแล้ว', true);
+        return;
+      }
+
+      const newUser = { username, password, displayName: username, role, isAdmin: false, isBanned: false };
+      users.push(newUser);
+      localStorage.setItem('coop_users', JSON.stringify(users));
+      renderUsers();
+
+      const ok = await sendToSheet({ action: 'user_add', username, password, displayName: username, role, isAdmin: false });
+      e.target.reset();
+      switchAuthTab('login');
+      document.getElementById('login-username').value = username;
+      if (ok) {
+        showToast('สร้างบัญชีสำเร็จแล้ว สามารถเข้าสู่ระบบได้ทันที');
+      } else {
+        showToast('สร้างบัญชีในเครื่องแล้ว (ซิงค์ชีตไม่สำเร็จ)', true);
+      }
+    });
+
+    function enterApp() {
+      document.getElementById('login-screen').classList.add('hidden');
+      document.getElementById('app-screen').classList.remove('hidden');
+      document.getElementById('user-badge').textContent = `${currentUser.username} (${currentUser.role || 'สมาชิก'}) ${currentUser.isAdmin ? '• Admin' : ''}`;
+      document.getElementById('tx-date').value = todayStr();
+      document.getElementById('share-date').value = todayStr();
+      document.getElementById('tx-member').value = currentUser.username || '';
+      document.getElementById('share-member').value = currentUser.username || '';
+      document.getElementById('sheets-url-input').value = sheetsUrl;
+
+      const isAdmin = currentUser.isAdmin === true;
+      document.getElementById('nav-users').classList.toggle('hidden', !isAdmin);
+      document.getElementById('nav-sheets').classList.toggle('hidden', !isAdmin);
+
+      renderAll();
+      syncFromSheets(false);
+    }
+
+    function logout() {
+      currentUser = null;
+      localStorage.removeItem('coop_user');
+      document.getElementById('app-screen').classList.add('hidden');
+      document.getElementById('login-screen').classList.remove('hidden');
+      document.getElementById('login-password').value = '';
+    }
+
+    function switchTab(tab) {
+      if ((tab === 'users' || tab === 'sheets') && (!currentUser || !currentUser.isAdmin)) {
+        showToast('หน้านี้สำหรับ Admin เท่านั้น', true);
+        return;
+      }
+      ['dashboard', 'add', 'history', 'shares', 'inventory', 'users', 'sheets'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
+      });
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === tab);
+      });
+      if (tab === 'dashboard') renderDashboard();
+      if (tab === 'shares') renderShares();
+      if (tab === 'inventory') renderInventory();
+    }
+
+    // Add / Update Transaction
+    document.getElementById('tx-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const item = {
+        date: document.getElementById('tx-date').value,
+        member: currentUser ? currentUser.username : document.getElementById('tx-member').value.trim(),
+        type: document.getElementById('tx-type').value,
+        category: document.getElementById('tx-category').value,
+        amount: Number(document.getElementById('tx-amount').value),
+        note: document.getElementById('tx-note').value.trim()
+      };
+
+      if (editingTxIndex !== null) {
+        if (!canEditDelete()) { showToast('เฉพาะ Admin เท่านั้นที่แก้ไขรายการได้', true); return; }
+        const idx = editingTxIndex;
+        transactions[idx] = item;
+        localStorage.setItem('coop_tx', JSON.stringify(transactions));
+        cancelEditTx();
+        renderAll();
+        const ok = await sendToSheet({ action: 'tx_update', rowIndex: idx, ...item });
+        if (ok) showToast('แก้ไขรายการบน Google Sheets แล้ว');
+      } else {
+        transactions.push(item);
+        localStorage.setItem('coop_tx', JSON.stringify(transactions));
+        renderAll();
+        document.getElementById('tx-amount').value = '';
+        document.getElementById('tx-note').value = '';
+        const ok = await sendToSheet({ action: 'tx_add', ...item });
+        if (ok) showToast('บันทึกรายการขึ้น Google Sheets แล้ว');
+      }
+    });
+
+    function editTx(index) {
+      if (!canEditDelete()) { showToast('เฉพาะ Admin เท่านั้นที่แก้ไขรายการได้', true); return; }
+      const t = transactions[index];
+      if (!t) return;
+      editingTxIndex = index;
+      document.getElementById('tx-date').value = t.date || todayStr();
+      document.getElementById('tx-member').value = t.member || (currentUser ? currentUser.username : '');
+      document.getElementById('tx-type').value = t.type || 'income';
+      document.getElementById('tx-category').value = t.category || 'อื่นๆ';
+      document.getElementById('tx-amount').value = t.amount || '';
+      document.getElementById('tx-note').value = t.note || '';
+      document.getElementById('tx-submit-btn').textContent = 'บันทึกการแก้ไข';
+      document.getElementById('tx-cancel-edit-btn').classList.remove('hidden');
+      switchTab('add');
+    }
+
+    function cancelEditTx() {
+      editingTxIndex = null;
+      document.getElementById('tx-date').value = todayStr();
+      document.getElementById('tx-member').value = currentUser ? currentUser.username : '';
+      document.getElementById('tx-amount').value = '';
+      document.getElementById('tx-note').value = '';
+      document.getElementById('tx-submit-btn').textContent = 'บันทึกรายการ';
+      document.getElementById('tx-cancel-edit-btn').classList.add('hidden');
+    }
+
+    async function deleteTx(index) {
+      if (!canEditDelete()) { showToast('เฉพาะ Admin เท่านั้นที่ลบรายการได้', true); return; }
+      transactions.splice(index, 1);
+      localStorage.setItem('coop_tx', JSON.stringify(transactions));
+      renderAll();
+      const ok = await sendToSheet({ action: 'tx_delete', rowIndex: index });
+      if (ok) showToast('ลบรายการออกจาก Google Sheets แล้ว');
+    }
+
+    // Shares
+    function calcShareTotal() {
+      const q = Number(document.getElementById('share-qty').value) || 0;
+      const p = Number(document.getElementById('share-price').value) || 0;
+      document.getElementById('share-total-preview').textContent = fmtMoney(q * p);
+    }
+
+    document.getElementById('share-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const sharesQty = Number(document.getElementById('share-qty').value);
+      const pricePerShare = Number(document.getElementById('share-price').value);
+      const item = {
+        date: document.getElementById('share-date').value,
+        member: currentUser ? currentUser.username : document.getElementById('share-member').value.trim(),
+        shares: sharesQty,
+        pricePerShare: pricePerShare,
+        totalValue: sharesQty * pricePerShare,
+        note: document.getElementById('share-note').value.trim()
+      };
+
+      if (editingShareIndex !== null) {
+        if (!canEditDelete()) { showToast('เฉพาะ Admin เท่านั้นที่แก้ไขประวัติการซื้อหุ้นได้', true); return; }
+        const idx = editingShareIndex;
+        shares[idx] = item;
+        localStorage.setItem('coop_shares', JSON.stringify(shares));
+        cancelEditShare();
+        renderAll();
+        const ok = await sendToSheet({ action: 'share_update', rowIndex: idx, ...item });
+        if (ok) showToast('แก้ไขประวัติการซื้อหุ้นบน Google Sheets แล้ว');
+      } else {
+        shares.push(item);
+        localStorage.setItem('coop_shares', JSON.stringify(shares));
+
+        // เพิ่มเข้าประวัติรายการ (Transactions) อัตโนมัติเป็นรายรับหมวด "ค่าหุ้น"
+        const shareTx = {
+          date: item.date,
+          member: item.member,
+          type: 'income',
+          category: 'ค่าหุ้น',
+          amount: item.totalValue,
+          note: `ซื้อหุ้น ${item.shares} หุ้น${item.note ? ' - ' + item.note : ''}`
+        };
+        transactions.push(shareTx);
+        localStorage.setItem('coop_tx', JSON.stringify(transactions));
+
+        renderAll();
+        document.getElementById('share-qty').value = '';
+        document.getElementById('share-note').value = '';
+        calcShareTotal();
+        const ok1 = await sendToSheet({ action: 'share_add', ...item });
+        const ok2 = await sendToSheet({ action: 'tx_add', ...shareTx });
+        if (ok1 && ok2) showToast('บันทึกการซื้อหุ้นและเพิ่มเป็นรายรับขึ้น Google Sheets แล้ว');
+      }
+    });
+
+    function editShare(index) {
+      if (!canEditDelete()) { showToast('เฉพาะ Admin เท่านั้นที่แก้ไขประวัติการซื้อหุ้นได้', true); return; }
+      const r = shares[index];
+      if (!r) return;
+      editingShareIndex = index;
+      document.getElementById('share-date').value = r.date || todayStr();
+      document.getElementById('share-member').value = r.member || (currentUser ? currentUser.username : '');
+      document.getElementById('share-qty').value = r.shares || '';
+      document.getElementById('share-price').value = r.pricePerShare || 50;
+      document.getElementById('share-note').value = r.note || '';
+      calcShareTotal();
+      document.getElementById('share-submit-btn').textContent = 'บันทึกการแก้ไขหุ้น';
+      document.getElementById('share-cancel-edit-btn').classList.remove('hidden');
+      document.getElementById('share-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function cancelEditShare() {
+      editingShareIndex = null;
+      document.getElementById('share-date').value = todayStr();
+      document.getElementById('share-member').value = currentUser ? currentUser.username : '';
+      document.getElementById('share-qty').value = '';
+      document.getElementById('share-note').value = '';
+      calcShareTotal();
+      document.getElementById('share-submit-btn').textContent = 'บันทึกการซื้อหุ้น';
+      document.getElementById('share-cancel-edit-btn').classList.add('hidden');
+    }
+
+    async function deleteShare(index) {
+      if (!canEditDelete()) { showToast('เฉพาะ Admin เท่านั้นที่ลบประวัติการซื้อหุ้นได้', true); return; }
+      shares.splice(index, 1);
+      localStorage.setItem('coop_shares', JSON.stringify(shares));
+      renderAll();
+      const ok = await sendToSheet({ action: 'share_delete', rowIndex: index });
+      if (ok) showToast('ลบประวัติการซื้อหุ้นออกจาก Google Sheets แล้ว');
+    }
+
+    // Inventory
+    function lookupBarcode(code) {
+      const clean = String(code || '').trim();
+      if (!clean) return;
+      let mappedName = barcodeMap[clean];
+
+      // ค้นหาจากหมายเหตุ [SKU:xxxx] ในประวัติ inventory จาก Google Sheets ด้วย (เผื่อสแกนจากเครื่องอื่น)
+      if (!mappedName) {
+        const tag = `[SKU:${clean}]`;
+        for (let i = inventory.length - 1; i >= 0; i--) {
+          if (String(inventory[i].note || '').includes(tag)) {
+            mappedName = String(inventory[i].name || '').trim();
+            if (mappedName) {
+              barcodeMap[clean] = mappedName;
+              localStorage.setItem('coop_barcode_map', JSON.stringify(barcodeMap));
+            }
+            break;
+          }
+        }
+      }
+
+      if (mappedName) {
+        document.getElementById('inv-name').value = mappedName;
+        updateInvPrevQty(true);
+        showToast(`พบบาร์โค้ด: ${mappedName}`);
+      }
+    }
+
+    async function toggleBarcodeScanner() {
+      const wrap = document.getElementById('barcode-reader-wrap');
+      const btn = document.getElementById('barcode-toggle-btn');
+      if (typeof Html5Qrcode === 'undefined') {
+        showToast('ไม่พบไลบรารีสแกนบาร์โค้ด กรุณาตรวจสอบอินเทอร์เน็ต', true);
+        return;
+      }
+
+      if (isScannerRunning) {
+        try {
+          await html5QrCode.stop();
+          await html5QrCode.clear();
+        } catch (err) { console.error(err); }
+        isScannerRunning = false;
+        wrap.classList.add('hidden');
+        btn.textContent = '📷 เปิดกล้องสแกน';
+        btn.className = 'px-2.5 py-1 rounded-lg text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white transition';
+        return;
+      }
+
+      wrap.classList.remove('hidden');
+      btn.textContent = '⏹ ปิดกล้อง';
+      btn.className = 'px-2.5 py-1 rounded-lg text-xs font-medium bg-rose-600 hover:bg-rose-700 text-white transition';
+
+      try {
+        html5QrCode = new Html5Qrcode('barcode-reader');
+        isScannerRunning = true;
+        await html5QrCode.start(
+          { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 220, height: 110 } },
+          (decodedText) => {
+            document.getElementById('inv-barcode').value = decodedText;
+            lookupBarcode(decodedText);
+            if (navigator.vibrate) navigator.vibrate(100);
+            toggleBarcodeScanner();
+          },
+          () => {}
+        );
+      } catch (err) {
+        console.error(err);
+        isScannerRunning = false;
+        wrap.classList.add('hidden');
+        btn.textContent = '📷 เปิดกล้องสแกน';
+        btn.className = 'px-2.5 py-1 rounded-lg text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white transition';
+        showToast('ไม่สามารถเปิดกล้องได้ (กรุณาอนุญาตสิทธิ์กล้อง หรือใช้เครื่องยิงบาร์โค้ดแทน)', true);
+      }
+    }
+
+    function updateInvPrevQty(forcePrice = false) {
+      const name = (document.getElementById('inv-name').value || '').trim();
+      const hint = document.getElementById('inv-prev-hint');
+      if (!hint) return;
+      if (!name) { hint.textContent = 'ยอดคงเหลือล่าสุดในระบบ: -'; return; }
+      let prev = null;
+      for (let i = inventory.length - 1; i >= 0; i--) {
+        if (String(inventory[i].name || '').trim() === name) {
+          prev = inventory[i];
+          break;
+        }
+      }
+      if (prev) {
+        hint.textContent = `ยอดคงเหลือล่าสุดในระบบ: ${prev.qtyleft} ชิ้น`;
+        if (forcePrice || !document.getElementById('inv-cost').value || document.getElementById('inv-cost').value === '0') {
+          document.getElementById('inv-cost').value = prev.cost || 0;
+        }
+        if (forcePrice || !document.getElementById('inv-price').value || document.getElementById('inv-price').value === '0') {
+          document.getElementById('inv-price').value = prev.price || 0;
+        }
+      } else {
+        hint.textContent = 'สินค้าใหม่ (ยังไม่มียอดในระบบ)';
+      }
+    }
+
+    document.getElementById('inv-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const barcode = (document.getElementById('inv-barcode')?.value || '').trim();
+      const name = document.getElementById('inv-name').value.trim();
+      const category = document.getElementById('inv-category').value;
+      const qty = Number(document.getElementById('inv-qty').value) || 0;
+      const qtyleftInput = document.getElementById('inv-qtyleft').value;
+      const cost = Number(document.getElementById('inv-cost').value) || 0;
+      const price = Number(document.getElementById('inv-price').value) || 0;
+      const note = document.getElementById('inv-note').value.trim();
+
+      if (barcode && name) {
+        barcodeMap[barcode] = name;
+        localStorage.setItem('coop_barcode_map', JSON.stringify(barcodeMap));
+      }
+
+      let prevQtyLeft = 0;
+      for (let i = inventory.length - 1; i >= 0; i--) {
+        if (String(inventory[i].name || '').trim() === name) {
+          prevQtyLeft = Number(inventory[i].qtyleft) || 0;
+          break;
+        }
+      }
+      const expectedQtyLeft = prevQtyLeft + qty;
+      const qtyleft = qtyleftInput !== '' ? Number(qtyleftInput) : expectedQtyLeft;
+      const diff = qtyleft - expectedQtyLeft;
+      const now = new Date().toISOString().replace('T', ' ').slice(0, 19);
+
+      const finalNote = barcode && !note.includes(`[SKU:${barcode}]`)
+        ? `[SKU:${barcode}] ${note}`.trim()
+        : note;
+
+      const item = { timestamp: now, name, category, qty, qtyleft, cost, price, note: finalNote };
+      inventory.push(item);
+      localStorage.setItem('coop_inventory', JSON.stringify(inventory));
+      renderInventory();
+      e.target.reset();
+      document.getElementById('inv-cost').value = 0;
+      document.getElementById('inv-price').value = 0;
+      updateInvPrevQty();
+
+      const ok = await sendToSheet({ action: 'inv_add', ...item });
+      if (ok) {
+        if (diff !== 0) {
+          showToast(`บันทึกแล้ว (คำเตือน: ยอดคงเหลือต่างจากที่คำนวณ ${diff > 0 ? '+' : ''}${diff} ชิ้น)`, true);
+        } else {
+          showToast('บันทึกข้อมูลคลังสินค้าขึ้น Google Sheets แล้ว');
+        }
+      }
+    });
+
+    // ==================== USERS ====================
+    document.getElementById('user-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!canEditDelete()) { showToast('เฉพาะ Admin เท่านั้นที่เพิ่มผู้ใช้ได้', true); return; }
+      const username = document.getElementById('new-username').value.trim().toLowerCase();
+      const password = document.getElementById('new-password').value;
+      const role = document.getElementById('new-role').value;
+      const isAdmin = document.getElementById('new-isadmin').value === 'true';
+
+      if (users.some(u => String(u.username).trim().toLowerCase() === username)) {
+        showToast('มีชื่อผู้ใช้นี้อยู่ในระบบแล้ว', true);
+        return;
+      }
+
+      const newUser = { username, password, displayName: username, role, isAdmin, isBanned: false };
+      users.push(newUser);
+      localStorage.setItem('coop_users', JSON.stringify(users));
+      renderUsers();
+      e.target.reset();
+      const ok = await sendToSheet({ action: 'user_add', username, password, displayName: username, role, isAdmin });
+      if (ok) showToast('เพิ่มผู้ใช้ขึ้น Google Sheets แล้ว');
+    });
+
+    async function toggleBanUser(index) {
+      if (!canEditDelete()) return;
+      const u = users[index];
+      if (!u) return;
+      u.isBanned = !u.isBanned;
+      localStorage.setItem('coop_users', JSON.stringify(users));
+      renderUsers();
+      const ok = await sendToSheet({ action: 'user_ban', username: u.username, banned: u.isBanned });
+      if (ok) showToast(u.isBanned ? 'ระงับบัญชีแล้ว' : 'ปลดระงับบัญชีแล้ว');
+    }
+
+    async function deleteUser(index) {
+      if (!canEditDelete()) return;
+      const u = users[index];
+      if (!u) return;
+      users.splice(index, 1);
+      localStorage.setItem('coop_users', JSON.stringify(users));
+      renderUsers();
+      const ok = await sendToSheet({ action: 'user_delete', username: u.username });
+      if (ok) showToast('ลบบัญชีผู้ใช้แล้ว');
+    }
+
+    function saveSheetsUrl() {
+      const url = document.getElementById('sheets-url-input').value.trim();
+      if (!url) { showToast('กรุณากรอก URL ให้ถูกต้อง', true); return; }
+      sheetsUrl = url;
+      localStorage.setItem('coop_sheets_url', sheetsUrl);
+      showToast('บันทึก Google Sheets URL แล้ว');
+    }
+
+    // ==================== RENDER FUNCTIONS ====================
+    function filterByDateRange(list, range) {
+      if (range === 'all') return list;
+      const now = new Date();
+      const today = todayStr();
+      const startOfWeek = new Date(now);
+      startOfWeek.setDate(now.getDate() - now.getDay());
+      startOfWeek.setHours(0, 0, 0, 0);
+
+      return list.filter(t => {
+        if (!t.date) return false;
+        const d = new Date(t.date + 'T00:00:00');
+        if (range === 'today') return t.date === today;
+        if (range === 'week') return d >= startOfWeek && d <= now;
+        if (range === '7') {
+          const cut = new Date(now); cut.setDate(now.getDate() - 6); cut.setHours(0, 0, 0, 0);
+          return d >= cut;
+        }
+        if (range === '30') {
+          const cut = new Date(now); cut.setDate(now.getDate() - 29); cut.setHours(0, 0, 0, 0);
+          return d >= cut;
+        }
+        if (range === 'month') return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+        if (range === 'year') return d.getFullYear() === now.getFullYear();
+        return true;
+      });
+    }
+
+    function renderDashboard() {
+      let totalInc = 0, totalExp = 0;
+      transactions.forEach(t => {
+        if (t.type === 'income') totalInc += Number(t.amount) || 0;
+        else totalExp += Number(t.amount) || 0;
+      });
+      const balance = totalInc - totalExp;
+      const margin = totalInc > 0 ? (balance / totalInc) * 100 : 0;
+
+      document.getElementById('kpi-income').textContent = fmtMoney(totalInc);
+      document.getElementById('kpi-expense').textContent = fmtMoney(totalExp);
+      document.getElementById('kpi-balance').textContent = fmtMoney(balance);
+      document.getElementById('kpi-margin').textContent = `อัตรากำไร ${margin.toFixed(1)}%`;
+
+      // Line chart (filtered by date)
+      const range = document.getElementById('dashboard-date-filter')?.value || 'all';
+      const filtered = filterByDateRange(transactions, range);
+      const byDate = {};
+      filtered.forEach(t => {
+        if (!t.date) return;
+        if (!byDate[t.date]) byDate[t.date] = { income: 0, expense: 0 };
+        if (t.type === 'income') byDate[t.date].income += Number(t.amount) || 0;
+        else byDate[t.date].expense += Number(t.amount) || 0;
+      });
+      const dates = Object.keys(byDate).sort();
+
+      if (marketingChart) marketingChart.destroy();
+      const ctx1 = document.getElementById('marketingChart');
+      if (ctx1) {
+        marketingChart = new Chart(ctx1, {
+          type: 'line',
+          data: {
+            labels: dates,
+            datasets: [
+              { label: 'รายรับ', data: dates.map(d => byDate[d].income), borderColor: '#059669', backgroundColor: 'rgba(5,150,105,0.12)', tension: 0.3, fill: true },
+              { label: 'รายจ่าย', data: dates.map(d => byDate[d].expense), borderColor: '#e11d48', backgroundColor: 'rgba(225,29,72,0.1)', tension: 0.3, fill: true }
+            ]
+          },
+          options: { responsive: true, maintainAspectRatio: false }
+        });
+      }
+
+      // Category Bar chart
+      const byCat = {};
+      transactions.forEach(t => {
+        const cat = t.category || 'อื่นๆ';
+        if (!byCat[cat]) byCat[cat] = { income: 0, expense: 0 };
+        if (t.type === 'income') byCat[cat].income += Number(t.amount) || 0;
+        else byCat[cat].expense += Number(t.amount) || 0;
+      });
+      const cats = Object.keys(byCat);
+
+      if (categoryChart) categoryChart.destroy();
+      const ctx2 = document.getElementById('categoryChart');
+      if (ctx2) {
+        categoryChart = new Chart(ctx2, {
+          type: 'bar',
+          data: {
+            labels: cats,
+            datasets: [
+              { label: 'รายรับ', data: cats.map(c => byCat[c].income), backgroundColor: '#10b981' },
+              { label: 'รายจ่าย', data: cats.map(c => byCat[c].expense), backgroundColor: '#f43f5e' }
+            ]
+          },
+          options: { responsive: true, maintainAspectRatio: false }
+        });
+      }
+
+      // Recent 5
+      const recent = [...transactions].slice(-5).reverse();
+      const recentBody = document.getElementById('recent-tbody');
+      if (recentBody) {
+        recentBody.innerHTML = recent.length
+          ? recent.map(t => `
+            <tr class="hover:bg-slate-50">
+              <td class="p-3">${t.date || ''}</td>
+              <td class="p-3">${t.member || ''}</td>
+              <td class="p-3">${t.category || ''}</td>
+              <td class="p-3 text-right font-semibold ${t.type === 'income' ? 'text-emerald-700' : 'text-rose-600'}">${t.type === 'income' ? '+' : '-'}${fmtMoney(t.amount)}</td>
+              <td class="p-3 text-slate-500">${t.note || '-'}</td>
+            </tr>`).join('')
+          : '<tr><td colspan="5" class="p-4 text-center text-slate-400">ยังไม่มีรายการ</td></tr>';
+      }
+    }
+
+    function renderHistory() {
+      const q = (document.getElementById('history-search')?.value || '').trim().toLowerCase();
+      const isAdmin = canEditDelete();
+      const tbody = document.getElementById('history-tbody');
+      if (!tbody) return;
+
+      const rows = transactions
+        .map((t, i) => ({ t, i }))
+        .filter(({ t }) => !q || `${t.date} ${t.member} ${t.category} ${t.note}`.toLowerCase().includes(q))
+        .reverse();
+
+      tbody.innerHTML = rows.length
+        ? rows.map(({ t, i }) => `
+          <tr class="hover:bg-slate-50">
+            <td class="p-3">${t.date || ''}</td>
+            <td class="p-3">${t.member || ''}</td>
+            <td class="p-3">${t.category || ''}</td>
+            <td class="p-3 text-right font-semibold ${t.type === 'income' ? 'text-emerald-700' : 'text-rose-600'}">${t.type === 'income' ? '+' : '-'}${fmtMoney(t.amount)}</td>
+            <td class="p-3 text-slate-500">${t.note || '-'}</td>
+            <td class="p-3 text-center whitespace-nowrap">
+              ${isAdmin ? `
+                <button onclick="editTx(${i})" class="px-2 py-1 mr-1 rounded-lg bg-amber-100 text-amber-800 hover:bg-amber-200 text-xs">แก้ไข</button>
+                <button onclick="deleteTx(${i})" class="px-2 py-1 rounded-lg bg-rose-100 text-rose-700 hover:bg-rose-200 text-xs">ลบ</button>
+              ` : '<span class="text-xs text-slate-400">-</span>'}
+            </td>
+          </tr>`).join('')
+        : '<tr><td colspan="6" class="p-4 text-center text-slate-400">ไม่พบรายการ</td></tr>';
+    }
+
+    function renderShares() {
+      let totalQty = 0, totalVal = 0;
+      const byMember = {};
+      shares.forEach(s => {
+        const q = Number(s.shares) || 0;
+        const v = Number(s.totalValue) || q * (Number(s.pricePerShare) || 0);
+        totalQty += q;
+        totalVal += v;
+        const m = String(s.member || 'ไม่ระบุ').trim();
+        byMember[m] = (byMember[m] || 0) + v;
+      });
+      const members = Object.keys(byMember);
+
+      document.getElementById('share-kpi-qty').textContent = `${totalQty.toLocaleString()} หุ้น`;
+      document.getElementById('share-kpi-value').textContent = fmtMoney(totalVal);
+      document.getElementById('share-kpi-members').textContent = `${members.length} คน`;
+
+      if (shareChart) shareChart.destroy();
+      const ctx = document.getElementById('shareChart');
+      if (ctx) {
+        shareChart = new Chart(ctx, {
+          type: 'doughnut',
+          data: {
+            labels: members.map(m => `${m} (${totalVal > 0 ? ((byMember[m] / totalVal) * 100).toFixed(1) : 0}%)`),
+            datasets: [{
+              data: members.map(m => byMember[m]),
+              backgroundColor: ['#059669', '#2563eb', '#7c3aed', '#d97706', '#e11d48', '#0891b2', '#65a30d']
+            }]
+          },
+          options: { responsive: true, maintainAspectRatio: false }
+        });
+      }
+
+      const isAdmin = canEditDelete();
+      const tbody = document.getElementById('share-history-tbody');
+      if (tbody) {
+        tbody.innerHTML = shares.length
+          ? [...shares].map((s, i) => ({ s, i })).reverse().map(({ s, i }) => `
+            <tr class="hover:bg-slate-50">
+              <td class="p-3">${s.date || ''}</td>
+              <td class="p-3 font-medium">${s.member || ''}</td>
+              <td class="p-3 text-right">${Number(s.shares || 0).toLocaleString()}</td>
+              <td class="p-3 text-right">${fmtMoney(s.pricePerShare)}</td>
+              <td class="p-3 text-right font-semibold text-emerald-700">${fmtMoney(s.totalValue)}</td>
+              <td class="p-3 text-slate-500">${s.note || '-'}</td>
+              <td class="p-3 text-center whitespace-nowrap">
+                ${isAdmin ? `
+                  <button onclick="editShare(${i})" class="px-2 py-1 mr-1 rounded-lg bg-amber-100 text-amber-800 hover:bg-amber-200 text-xs">แก้ไข</button>
+                  <button onclick="deleteShare(${i})" class="px-2 py-1 rounded-lg bg-rose-100 text-rose-700 hover:bg-rose-200 text-xs">ลบ</button>
+                ` : '<span class="text-xs text-slate-400">-</span>'}
+              </td>
+            </tr>`).join('')
+          : '<tr><td colspan="7" class="p-4 text-center text-slate-400">ยังไม่มีประวัติการซื้อหุ้น</td></tr>';
+      }
+    }
+
+    function renderInventory() {
+      const latestMap = {};
+      inventory.forEach(item => {
+        const name = String(item.name || '').trim();
+        if (!name) return;
+        latestMap[name] = item;
+      });
+      const allItems = Object.values(latestMap);
+
+      const dl = document.getElementById('inv-name-list');
+      if (dl) {
+        dl.innerHTML = allItems.map(it => `<option value="${it.name}">`).join('');
+      }
+
+      let lowCount = 0, totalCost = 0, totalProfit = 0;
+      allItems.forEach(it => {
+        const q = Number(it.qtyleft) || 0;
+        const c = Number(it.cost) || 0;
+        const p = Number(it.price) || 0;
+        if (q <= 5) lowCount++;
+        totalCost += q * c;
+        totalProfit += q * (p - c);
+      });
+
+      document.getElementById('inv-kpi-sku').textContent = allItems.length;
+      document.getElementById('inv-kpi-low').textContent = lowCount;
+      document.getElementById('inv-kpi-cost').textContent = fmtMoney(totalCost);
+      document.getElementById('inv-kpi-profit').textContent = fmtMoney(totalProfit);
+
+      const q = (document.getElementById('inv-search')?.value || '').trim().toLowerCase();
+      const filtered = allItems.filter(it => !q || String(it.name || '').toLowerCase().includes(q));
+      const sumBody = document.getElementById('inv-summary-tbody');
+      if (sumBody) {
+        sumBody.innerHTML = filtered.length
+          ? filtered.map(it => {
+            const left = Number(it.qtyleft) || 0;
+            const badge = left <= 0
+              ? '<span class="px-2 py-0.5 rounded-full text-xs bg-rose-100 text-rose-700 font-medium">หมดสต็อก</span>'
+              : left <= 5
+                ? '<span class="px-2 py-0.5 rounded-full text-xs bg-amber-100 text-amber-700 font-medium">ใกล้หมด</span>'
+                : '<span class="px-2 py-0.5 rounded-full text-xs bg-emerald-100 text-emerald-700 font-medium">ปกติ</span>';
+            return `
+              <tr class="hover:bg-slate-50">
+                <td class="p-3 font-medium">${it.name}</td>
+                <td class="p-3 text-right font-semibold">${left}</td>
+                <td class="p-3 text-right">${fmtMoney(it.cost)}</td>
+                <td class="p-3 text-right">${fmtMoney(it.price)}</td>
+                <td class="p-3 text-right">${fmtMoney(left * (Number(it.cost) || 0))}</td>
+                <td class="p-3 text-center">${badge}</td>
+              </tr>`;
+          }).join('')
+          : '<tr><td colspan="6" class="p-4 text-center text-slate-400">ยังไม่มีข้อมูลสินค้า</td></tr>';
+      }
+
+      const histBody = document.getElementById('inv-history-tbody');
+      if (histBody) {
+        histBody.innerHTML = inventory.length
+          ? [...inventory].reverse().map(it => `
+            <tr class="hover:bg-slate-50">
+              <td class="p-3 text-xs text-slate-500">${it.timestamp || ''}</td>
+              <td class="p-3 font-medium">${it.name || ''}</td>
+              <td class="p-3">${it.category || ''}</td>
+              <td class="p-3 text-right font-semibold ${(Number(it.qty) || 0) >= 0 ? 'text-emerald-700' : 'text-rose-600'}">${(Number(it.qty) || 0) >= 0 ? '+' : ''}${it.qty}</td>
+              <td class="p-3 text-right">${it.qtyleft}</td>
+              <td class="p-3 text-slate-500">${it.note || '-'}</td>
+            </tr>`).join('')
+          : '<tr><td colspan="6" class="p-4 text-center text-slate-400">ยังไม่มีประวัติคลังสินค้า</td></tr>';
+      }
+    }
+
+    function renderUsers() {
+      const tbody = document.getElementById('users-tbody');
+      if (!tbody) return;
+      tbody.innerHTML = users.length
+        ? users.map((u, i) => `
+          <tr class="hover:bg-slate-50">
+            <td class="p-3 font-medium">${u.username}</td>
+            <td class="p-3">${u.role || 'สมาชิกทั่วไป'}</td>
+            <td class="p-3">${u.isAdmin ? '<span class="px-2 py-0.5 rounded-full text-xs bg-indigo-100 text-indigo-700">Admin</span>' : 'สมาชิก'}</td>
+            <td class="p-3">${u.isBanned ? '<span class="px-2 py-0.5 rounded-full text-xs bg-rose-100 text-rose-700">ถูกระงับ</span>' : '<span class="px-2 py-0.5 rounded-full text-xs bg-emerald-100 text-emerald-700">ปกติ</span>'}</td>
+            <td class="p-3 text-center whitespace-nowrap">
+              <button onclick="toggleBanUser(${i})" class="px-2 py-1 mr-1 rounded-lg bg-amber-100 text-amber-800 hover:bg-amber-200 text-xs">${u.isBanned ? 'ปลดระงับ' : 'ระงับ'}</button>
+              <button onclick="deleteUser(${i})" class="px-2 py-1 rounded-lg bg-rose-100 text-rose-700 hover:bg-rose-200 text-xs">ลบ</button>
+            </td>
+          </tr>`).join('')
+        : '<tr><td colspan="5" class="p-4 text-center text-slate-400">ยังไม่มีผู้ใช้เพิ่มเติม</td></tr>';
+    }
+
+    function renderAll() {
+      renderDashboard();
+      renderHistory();
+      renderShares();
+      renderInventory();
+      renderUsers();
+    }
+
+    // Init
+    (function init() {
+      const savedTheme = localStorage.getItem('coop_theme') || 'emerald';
+      setTheme(savedTheme);
+      if (currentUser) {
+        enterApp();
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -556,8 +556,11 @@
                 <label class="block text-sm font-medium text-slate-700 mb-1">หมายเหตุ</label>
                 <input type="text" id="inv-note" placeholder="รายละเอียดเพิ่มเติม (ถ้ามี)" class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-emerald-500" />
               </div>
-              <button type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-900 hover:from-emerald-600 hover:to-emerald-800 text-white font-heading font-medium shadow transition">
+              <button type="submit" id="inv-submit-btn" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-900 hover:from-emerald-600 hover:to-emerald-800 text-white font-heading font-medium shadow transition">
                 บันทึกคลังสินค้า
+              </button>
+              <button type="button" id="inv-cancel-edit-btn" onclick="cancelEditInv()" class="hidden w-full mt-2 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-heading font-medium transition">
+                ยกเลิกการแก้ไข
               </button>
             </form>
           </div>
@@ -598,6 +601,7 @@
                   <th class="p-3 text-right">จำนวน</th>
                   <th class="p-3 text-right">คงเหลือ</th>
                   <th class="p-3">หมายเหตุ</th>
+                  <th class="p-3 text-center rounded-tr-xl">จัดการ</th>
                 </tr>
               </thead>
               <tbody id="inv-history-tbody" class="divide-y divide-slate-200"></tbody>
@@ -694,6 +698,7 @@
     let barcodeMap = JSON.parse(localStorage.getItem('coop_barcode_map') || '{}');
     let editingTxIndex = null;
     let editingShareIndex = null;
+    let editingInvIndex = null;
 
     function canEditDelete() {
       return Boolean(currentUser && currentUser.isAdmin === true);
@@ -1191,7 +1196,13 @@
       const barcode = (document.getElementById('inv-barcode')?.value || '').trim();
       const name = document.getElementById('inv-name').value.trim();
       const category = document.getElementById('inv-category').value;
-      const qty = Number(document.getElementById('inv-qty').value) || 0;
+      let qty = Number(document.getElementById('inv-qty').value) || 0;
+      // บังคับเครื่องหมายตามประเภท เพื่อป้องกันติกว่าขายออกแต่ดันไปเพิ่มของ
+      if (category.includes('(-)') || category.includes('ขายออก') || category.includes('ของเสีย')) {
+        qty = -Math.abs(qty);
+      } else if (category.includes('(+)') || category.includes('สินค้าเข้า')) {
+        qty = Math.abs(qty);
+      }
       const qtyleftInput = document.getElementById('inv-qtyleft').value;
       const cost = Number(document.getElementById('inv-cost').value) || 0;
       const price = Number(document.getElementById('inv-price').value) || 0;
@@ -1200,6 +1211,28 @@
       if (barcode && name) {
         barcodeMap[barcode] = name;
         localStorage.setItem('coop_barcode_map', JSON.stringify(barcodeMap));
+      }
+
+      const finalNote = barcode && !note.includes(`[SKU:${barcode}]`)
+        ? `[SKU:${barcode}] ${note}`.trim()
+        : note;
+
+      if (editingInvIndex !== null) {
+        if (!canEditDelete()) { showToast('เฉพาะ Admin เท่านั้นที่แก้ไขรายการคลังสินค้าได้', true); return; }
+        const idx = editingInvIndex;
+        const oldItem = inventory[idx] || {};
+        const qtyleft = qtyleftInput !== '' ? Number(qtyleftInput) : (Number(oldItem.qtyleft) || 0);
+        const item = {
+          timestamp: oldItem.timestamp || new Date().toISOString().replace('T', ' ').slice(0, 19),
+          name, category, qty, qtyleft, cost, price, note: finalNote
+        };
+        inventory[idx] = item;
+        localStorage.setItem('coop_inventory', JSON.stringify(inventory));
+        cancelEditInv();
+        renderInventory();
+        const ok = await sendToSheet({ action: 'inv_update', rowIndex: idx, ...item });
+        if (ok) showToast('แก้ไขรายการคลังสินค้าบน Google Sheets แล้ว');
+        return;
       }
 
       let prevQtyLeft = 0;
@@ -1213,10 +1246,6 @@
       const qtyleft = qtyleftInput !== '' ? Number(qtyleftInput) : expectedQtyLeft;
       const diff = qtyleft - expectedQtyLeft;
       const now = new Date().toISOString().replace('T', ' ').slice(0, 19);
-
-      const finalNote = barcode && !note.includes(`[SKU:${barcode}]`)
-        ? `[SKU:${barcode}] ${note}`.trim()
-        : note;
 
       const item = { timestamp: now, name, category, qty, qtyleft, cost, price, note: finalNote };
       inventory.push(item);
@@ -1236,6 +1265,44 @@
         }
       }
     });
+
+    function editInv(index) {
+      if (!canEditDelete()) { showToast('เฉพาะ Admin เท่านั้นที่แก้ไขรายการคลังสินค้าได้', true); return; }
+      const it = inventory[index];
+      if (!it) return;
+      editingInvIndex = index;
+      const skuMatch = String(it.note || '').match(/\[SKU:([^\]]+)\]/);
+      document.getElementById('inv-barcode').value = skuMatch ? skuMatch[1] : '';
+      document.getElementById('inv-name').value = it.name || '';
+      document.getElementById('inv-category').value = it.category || 'สินค้าเข้า (+)';
+      document.getElementById('inv-qty').value = Math.abs(Number(it.qty) || 0);
+      document.getElementById('inv-qtyleft').value = it.qtyleft !== undefined ? it.qtyleft : '';
+      document.getElementById('inv-cost').value = it.cost || 0;
+      document.getElementById('inv-price').value = it.price || 0;
+      document.getElementById('inv-note').value = String(it.note || '').replace(/\[SKU:[^\]]+\]\s*/g, '').trim();
+      document.getElementById('inv-submit-btn').textContent = 'บันทึกการแก้ไขคลังสินค้า';
+      document.getElementById('inv-cancel-edit-btn').classList.remove('hidden');
+      document.getElementById('inv-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function cancelEditInv() {
+      editingInvIndex = null;
+      document.getElementById('inv-form').reset();
+      document.getElementById('inv-cost').value = 0;
+      document.getElementById('inv-price').value = 0;
+      document.getElementById('inv-submit-btn').textContent = 'บันทึกคลังสินค้า';
+      document.getElementById('inv-cancel-edit-btn').classList.add('hidden');
+      updateInvPrevQty();
+    }
+
+    async function deleteInv(index) {
+      if (!canEditDelete()) { showToast('เฉพาะ Admin เท่านั้นที่ลบรายการคลังสินค้าได้', true); return; }
+      inventory.splice(index, 1);
+      localStorage.setItem('coop_inventory', JSON.stringify(inventory));
+      renderInventory();
+      const ok = await sendToSheet({ action: 'inv_delete', rowIndex: index });
+      if (ok) showToast('ลบรายการคลังสินค้าออกจาก Google Sheets แล้ว');
+    }
 
     // ==================== USERS ====================
     document.getElementById('user-form').addEventListener('submit', async (e) => {
@@ -1543,9 +1610,10 @@
       }
 
       const histBody = document.getElementById('inv-history-tbody');
+      const isAdmin = canEditDelete();
       if (histBody) {
         histBody.innerHTML = inventory.length
-          ? [...inventory].reverse().map(it => `
+          ? [...inventory].map((it, i) => ({ it, i })).reverse().map(({ it, i }) => `
             <tr class="hover:bg-slate-50">
               <td class="p-3 text-xs text-slate-500">${it.timestamp || ''}</td>
               <td class="p-3 font-medium">${it.name || ''}</td>
@@ -1553,8 +1621,14 @@
               <td class="p-3 text-right font-semibold ${(Number(it.qty) || 0) >= 0 ? 'text-emerald-700' : 'text-rose-600'}">${(Number(it.qty) || 0) >= 0 ? '+' : ''}${it.qty}</td>
               <td class="p-3 text-right">${it.qtyleft}</td>
               <td class="p-3 text-slate-500">${it.note || '-'}</td>
+              <td class="p-3 text-center whitespace-nowrap">
+                ${isAdmin ? `
+                  <button onclick="editInv(${i})" class="px-2 py-1 mr-1 rounded-lg bg-amber-100 text-amber-800 hover:bg-amber-200 text-xs">แก้ไข</button>
+                  <button onclick="deleteInv(${i})" class="px-2 py-1 rounded-lg bg-rose-100 text-rose-700 hover:bg-rose-200 text-xs">ลบ</button>
+                ` : '<span class="text-xs text-slate-400">-</span>'}
+              </td>
             </tr>`).join('')
-          : '<tr><td colspan="6" class="p-4 text-center text-slate-400">ยังไม่มีประวัติคลังสินค้า</td></tr>';
+          : '<tr><td colspan="7" class="p-4 text-center text-slate-400">ยังไม่มีประวัติคลังสินค้า</td></tr>';
       }
     }
 

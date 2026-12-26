@@ -689,6 +689,8 @@
     let shareChart = null;
     let html5QrCode = null;
     let isScannerRunning = false;
+    let lastScannedCode = '';
+    let lastScannedCount = 0;
     let barcodeMap = JSON.parse(localStorage.getItem('coop_barcode_map') || '{}');
     let editingTxIndex = null;
     let editingShareIndex = null;
@@ -1113,14 +1115,37 @@
       btn.className = 'px-2.5 py-1 rounded-lg text-xs font-medium bg-rose-600 hover:bg-rose-700 text-white transition';
 
       try {
-        html5QrCode = new Html5Qrcode('barcode-reader');
+        const supportedFormats = (typeof Html5QrcodeSupportedFormats !== 'undefined')
+          ? [
+              Html5QrcodeSupportedFormats.EAN_13,
+              Html5QrcodeSupportedFormats.EAN_8,
+              Html5QrcodeSupportedFormats.UPC_A,
+              Html5QrcodeSupportedFormats.UPC_E,
+              Html5QrcodeSupportedFormats.CODE_128,
+              Html5QrcodeSupportedFormats.QR_CODE
+            ]
+          : undefined;
+        html5QrCode = new Html5Qrcode('barcode-reader', supportedFormats ? { formatsToSupport: supportedFormats } : undefined);
+        lastScannedCode = '';
+        lastScannedCount = 0;
         isScannerRunning = true;
         await html5QrCode.start(
           { facingMode: 'environment' },
-          { fps: 10, qrbox: { width: 220, height: 110 } },
+          { fps: 10, qrbox: { width: 240, height: 110 } },
           (decodedText) => {
-            document.getElementById('inv-barcode').value = decodedText;
-            lookupBarcode(decodedText);
+            const clean = String(decodedText || '').trim();
+            if (!clean) return;
+            // ต้องอ่านได้รหัสเดิมตรงกัน 2 ครั้งติดกัน เพื่อลดปัญหาซองมันวาวสะท้อนแสงอ่านเพี้ยน
+            if (clean === lastScannedCode) {
+              lastScannedCount++;
+            } else {
+              lastScannedCode = clean;
+              lastScannedCount = 1;
+            }
+            if (lastScannedCount < 2) return;
+
+            document.getElementById('inv-barcode').value = clean;
+            lookupBarcode(clean);
             if (navigator.vibrate) navigator.vibrate(100);
             toggleBarcodeScanner();
           },

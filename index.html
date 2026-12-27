@@ -782,6 +782,26 @@
     let posLastCount = 0;
     let posManualArmed = false;
 
+    function playScanBeep() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1400, ctx.currentTime);
+        gain.gain.setValueAtTime(0.18, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.12);
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
     function canEditDelete() {
       return Boolean(currentUser && currentUser.isAdmin === true);
     }
@@ -1234,6 +1254,7 @@
 
             document.getElementById('inv-barcode').value = clean;
             lookupBarcode(clean);
+            playScanBeep();
             if (navigator.vibrate) navigator.vibrate(100);
             toggleBarcodeScanner();
           },
@@ -1976,8 +1997,10 @@
             const foundName = findProductNameByCode(clean);
             if (foundName) {
               addToPosCart(foundName);
+              playScanBeep();
               if (navigator.vibrate) navigator.vibrate(80);
             } else {
+              playScanBeep();
               showToast(`ไม่พบสินค้าที่ผูกรหัส ${clean}`, true);
             }
           },

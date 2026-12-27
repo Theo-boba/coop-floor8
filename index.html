@@ -411,6 +411,7 @@
               <label class="block text-sm font-medium text-slate-700 mb-1">หมวดหมู่</label>
               <select id="tx-category" required class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 outline-none">
                 <option value="ขายสินค้า">ขายสินค้า</option>
+                <option value="ซื้อสินค้าเข้าร้าน">ซื้อสินค้าเข้าร้าน</option>
                 <option value="ซื้อสินค้า/วัตถุดิบ">ซื้อสินค้า/วัตถุดิบ</option>
                 <option value="อุปกรณ์สหกรณ์">อุปกรณ์สหกรณ์</option>
                 <option value="ค่าขนส่ง">ค่าขนส่ง</option>
@@ -1376,11 +1377,29 @@
       const qtyleft = qtyleftInput !== '' ? Number(qtyleftInput) : expectedQtyLeft;
       const diff = qtyleft - expectedQtyLeft;
       const now = new Date().toISOString().replace('T', ' ').slice(0, 19);
+      const totalCostVal = Number(document.getElementById('inv-total-cost')?.value) || 0;
+      const expenseAmount = totalCostVal > 0 ? totalCostVal : (Math.abs(qty) * cost);
 
       const item = { timestamp: now, name, category, qty, qtyleft, cost, price, note: finalNote };
       inventory.push(item);
       localStorage.setItem('coop_inventory', JSON.stringify(inventory));
-      renderInventory();
+
+      // ถ้าเป็น "สินค้าเข้า (+)" และมีมูลค่ารวม ให้บันทึกเป็นรายจ่ายหมวด "ซื้อสินค้าเข้าร้าน" อัตโนมัติ
+      let autoTx = null;
+      if (category.includes('สินค้าเข้า') && expenseAmount > 0) {
+        autoTx = {
+          date: todayStr(),
+          member: currentUser ? currentUser.username : 'ระบบคลังสินค้า',
+          type: 'expense',
+          category: 'ซื้อสินค้าเข้าร้าน',
+          amount: Number(expenseAmount.toFixed(2)),
+          note: `คลังสินค้า: ${name} x${Math.abs(qty)}${note ? ' (' + note + ')' : ''}`
+        };
+        transactions.push(autoTx);
+        localStorage.setItem('coop_tx', JSON.stringify(transactions));
+      }
+
+      renderAll();
       e.target.reset();
       document.getElementById('inv-cost').value = 0;
       document.getElementById('inv-price').value = 0;
@@ -1389,9 +1408,12 @@
       updateInvPrevQty();
 
       const ok = await sendToSheet({ action: 'inv_add', ...item });
+      const okTx = autoTx ? await sendToSheet({ action: 'tx_add', ...autoTx }) : true;
       if (ok) {
         if (diff !== 0) {
           showToast(`บันทึกแล้ว (คำเตือน: ยอดคงเหลือต่างจากที่คำนวณ ${diff > 0 ? '+' : ''}${diff} ชิ้น)`, true);
+        } else if (autoTx && okTx) {
+          showToast(`บันทึกคลังสินค้าและลงรายจ่าย "ซื้อสินค้าเข้าร้าน" ${fmtMoney(autoTx.amount)} แล้ว`);
         } else {
           showToast('บันทึกข้อมูลคลังสินค้าขึ้น Google Sheets แล้ว');
         }

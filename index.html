@@ -314,6 +314,32 @@
 
       <!-- ==================== TAB: POS (หน้าร้านค้า) ==================== -->
       <section id="tab-pos" class="hidden space-y-6">
+        <!-- การ์ดสรุปยอดขายประจำวัน (ปิดกะ / Close Shift) -->
+        <div class="glass-card rounded-2xl p-5 border-l-4 border-emerald-500">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h2 class="font-heading font-bold text-base sm:text-lg text-slate-800">📅 สรุปยอดขายวันนี้ (ปิดกะ)</h2>
+            <span id="pos-daily-date" class="text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">-</span>
+          </div>
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <p class="text-xs text-slate-500">จำนวนบิลวันนี้</p>
+              <p id="pos-daily-bills" class="text-xl font-heading font-bold text-slate-800 mt-0.5">0 บิล</p>
+            </div>
+            <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+              <p class="text-xs text-emerald-700">ยอดขายรวมวันนี้</p>
+              <p id="pos-daily-total" class="text-xl font-heading font-bold text-emerald-700 mt-0.5">฿0.00</p>
+            </div>
+            <div class="p-3 rounded-xl bg-amber-50 border border-amber-200">
+              <p class="text-xs text-amber-800">💵 เงินสดในลิ้นชัก</p>
+              <p id="pos-daily-cash" class="text-xl font-heading font-bold text-amber-700 mt-0.5">฿0.00</p>
+            </div>
+            <div class="p-3 rounded-xl bg-sky-50 border border-sky-200">
+              <p class="text-xs text-sky-800">📱 ยอดโอน / พร้อมเพย์</p>
+              <p id="pos-daily-transfer" class="text-xl font-heading font-bold text-sky-700 mt-0.5">฿0.00</p>
+            </div>
+          </div>
+        </div>
+
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <!-- ซ้าย: สแกนบาร์โค้ด & เลือกสินค้า -->
           <div class="glass-card rounded-2xl p-6 lg:col-span-2 space-y-4">
@@ -368,7 +394,20 @@
                 <span id="pos-cart-total" class="text-2xl font-heading font-bold text-emerald-700">฿0.00</span>
               </div>
 
-              <div class="grid grid-cols-2 gap-2 pt-1">
+              <!-- เลือกวิธีชำระเงิน -->
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">วิธีชำระเงิน</label>
+                <div class="grid grid-cols-2 gap-2">
+                  <button type="button" id="pos-pay-cash-btn" onclick="setPosPaymentMethod('cash')" class="py-2 rounded-xl text-xs font-heading font-semibold border-2 border-emerald-600 bg-emerald-50 text-emerald-800 transition">
+                    💵 เงินสด
+                  </button>
+                  <button type="button" id="pos-pay-transfer-btn" onclick="setPosPaymentMethod('transfer')" class="py-2 rounded-xl text-xs font-heading font-semibold border-2 border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition">
+                    📱 โอน / พร้อมเพย์
+                  </button>
+                </div>
+              </div>
+
+              <div id="pos-cash-section" class="grid grid-cols-2 gap-2 pt-1">
                 <div>
                   <label class="block text-xs font-medium text-slate-600 mb-1">รับเงินสด (บาท)</label>
                   <input type="number" step="0.01" min="0" id="pos-cash-received" oninput="updatePosChange()" placeholder="0.00" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-emerald-500" />
@@ -785,6 +824,7 @@
     let posLastCode = '';
     let posLastCount = 0;
     let posManualArmed = false;
+    let posPaymentMethod = 'cash';
 
     function playScanBeep() {
       try {
@@ -1013,7 +1053,7 @@
         btn.classList.toggle('active', btn.dataset.tab === tab);
       });
       if (tab === 'dashboard') renderDashboard();
-      if (tab === 'pos') { renderPosCatalog(); renderPosCart(); }
+      if (tab === 'pos') { renderPosCatalog(); renderPosCart(); renderPosDailySummary(); }
       if (tab === 'shares') renderShares();
       if (tab === 'inventory') renderInventory();
     }
@@ -1204,7 +1244,6 @@
       if (!clean) return;
       let mappedName = barcodeMap[clean];
 
-      // ค้นหาจากหมายเหตุ [SKU:xxxx] ในประวัติ inventory จาก Google Sheets ด้วย (เผื่อสแกนจากเครื่องอื่น)
       if (!mappedName) {
         const tag = `[SKU:${clean}]`;
         for (let i = inventory.length - 1; i >= 0; i--) {
@@ -1271,7 +1310,6 @@
           (decodedText) => {
             const clean = String(decodedText || '').trim();
             if (!clean) return;
-            // ต้องอ่านได้รหัสเดิมตรงกัน 2 ครั้งติดกัน เพื่อลดปัญหาซองมันวาวสะท้อนแสงอ่านเพี้ยน
             if (clean === lastScannedCode) {
               lastScannedCount++;
             } else {
@@ -1330,7 +1368,6 @@
       const name = document.getElementById('inv-name').value.trim();
       const category = document.getElementById('inv-category').value;
       let qty = Math.abs(Number(document.getElementById('inv-qty').value) || 0);
-      // บังคับเครื่องหมายตามประเภท: สินค้าเสียหายเป็นค่าลบ, สินค้าเข้าเป็นค่าบวก
       if (category.includes('(-)') || category.includes('เสียหาย')) {
         qty = -qty;
       }
@@ -1384,7 +1421,6 @@
       inventory.push(item);
       localStorage.setItem('coop_inventory', JSON.stringify(inventory));
 
-      // ถ้าเป็น "สินค้าเข้า (+)" และมีมูลค่ารวม ให้บันทึกเป็นรายจ่ายหมวด "ซื้อสินค้าเข้าร้าน" อัตโนมัติ
       let autoTx = null;
       if (category.includes('สินค้าเข้า') && expenseAmount > 0) {
         autoTx = {
@@ -1563,7 +1599,6 @@
       document.getElementById('kpi-balance').textContent = fmtMoney(balance);
       document.getElementById('kpi-margin').textContent = `อัตรากำไร ${margin.toFixed(1)}%`;
 
-      // Line chart (filtered by date)
       const range = document.getElementById('dashboard-date-filter')?.value || 'all';
       const filtered = filterByDateRange(transactions, range);
       const byDate = {};
@@ -1591,7 +1626,6 @@
         });
       }
 
-      // Category Bar chart
       const byCat = {};
       transactions.forEach(t => {
         const cat = t.category || 'อื่นๆ';
@@ -1617,7 +1651,6 @@
         });
       }
 
-      // Recent 5
       const recent = [...transactions].slice(-5).reverse();
       const recentBody = document.getElementById('recent-tbody');
       if (recentBody) {
@@ -1818,6 +1851,7 @@
       renderDashboard();
       renderPosCatalog();
       renderPosCart();
+      renderPosDailySummary();
       renderHistory();
       renderShares();
       renderInventory();
@@ -1825,6 +1859,46 @@
     }
 
     // ==================== POS (หน้าร้านค้า) ====================
+    function setPosPaymentMethod(method) {
+      posPaymentMethod = method === 'transfer' ? 'transfer' : 'cash';
+      const cashBtn = document.getElementById('pos-pay-cash-btn');
+      const trBtn = document.getElementById('pos-pay-transfer-btn');
+      const cashSection = document.getElementById('pos-cash-section');
+      if (posPaymentMethod === 'cash') {
+        if (cashBtn) cashBtn.className = 'py-2 rounded-xl text-xs font-heading font-semibold border-2 border-emerald-600 bg-emerald-50 text-emerald-800 transition';
+        if (trBtn) trBtn.className = 'py-2 rounded-xl text-xs font-heading font-semibold border-2 border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition';
+        if (cashSection) cashSection.classList.remove('hidden');
+      } else {
+        if (trBtn) trBtn.className = 'py-2 rounded-xl text-xs font-heading font-semibold border-2 border-sky-600 bg-sky-50 text-sky-800 transition';
+        if (cashBtn) cashBtn.className = 'py-2 rounded-xl text-xs font-heading font-semibold border-2 border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition';
+        if (cashSection) cashSection.classList.add('hidden');
+      }
+    }
+
+    function renderPosDailySummary() {
+      const today = todayStr();
+      const dateEl = document.getElementById('pos-daily-date');
+      if (dateEl) dateEl.textContent = today;
+      let bills = 0, total = 0, cashTotal = 0, transferTotal = 0;
+      transactions.forEach(t => {
+        if (t.date === today && t.type === 'income' && String(t.note || '').includes('POS:')) {
+          const amt = Number(t.amount) || 0;
+          bills++;
+          total += amt;
+          if (String(t.note || '').includes('[โอน]')) transferTotal += amt;
+          else cashTotal += amt;
+        }
+      });
+      const bEl = document.getElementById('pos-daily-bills');
+      const tEl = document.getElementById('pos-daily-total');
+      const cEl = document.getElementById('pos-daily-cash');
+      const trEl = document.getElementById('pos-daily-transfer');
+      if (bEl) bEl.textContent = `${bills} บิล`;
+      if (tEl) tEl.textContent = fmtMoney(total);
+      if (cEl) cEl.textContent = fmtMoney(cashTotal);
+      if (trEl) trEl.textContent = fmtMoney(transferTotal);
+    }
+
     function getLatestInventoryMap() {
       const latestMap = {};
       inventory.forEach(item => {
@@ -2129,13 +2203,14 @@
         }
         localStorage.setItem('coop_inventory', JSON.stringify(inventory));
 
+        const payTag = posPaymentMethod === 'transfer' ? '[โอน]' : '[เงินสด]';
         const txItem = {
           date: today,
           member,
           type: 'income',
           category: 'ขายสินค้า',
           amount: totalAmount,
-          note: `POS: ${noteParts.join(', ')}`
+          note: `POS: ${payTag} ${noteParts.join(', ')}`
         };
         transactions.push(txItem);
         localStorage.setItem('coop_tx', JSON.stringify(transactions));
@@ -2143,7 +2218,7 @@
 
         clearPosCart();
         renderAll();
-        showToast(`บันทึกการขายสำเร็จ! ยอดรวม ${fmtMoney(totalAmount)}`);
+        showToast(`บันทึกการขายสำเร็จ! (${posPaymentMethod === 'transfer' ? 'โอน/พร้อมเพย์' : 'เงินสด'}) ยอดรวม ${fmtMoney(totalAmount)}`);
       } catch (err) {
         console.error(err);
         showToast('เกิดข้อผิดพลาดในการบันทึกการขาย', true);

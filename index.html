@@ -611,11 +611,24 @@
               <div class="grid grid-cols-2 gap-3">
                 <div>
                   <label class="block text-sm font-medium text-slate-700 mb-1">จำนวน (+/-)</label>
-                  <input type="number" id="inv-qty" required placeholder="เช่น 10 หรือ -2" class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-emerald-500" />
+                  <input type="number" id="inv-qty" oninput="calcInvUnitCost()" required placeholder="เช่น 10 หรือ -2" class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-emerald-500" />
                 </div>
                 <div>
                   <label class="block text-sm font-medium text-slate-700 mb-1">คงเหลือจริง (ถ้ามี)</label>
                   <input type="number" id="inv-qtyleft" placeholder="คำนวณอัตโนมัติ" class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-emerald-500" />
+                </div>
+              </div>
+              <div class="p-3 rounded-xl bg-sky-50 border border-sky-200 space-y-2">
+                <p class="text-xs font-semibold text-sky-800">คำนวณทุนต่อชิ้นอัตโนมัติ (ไม่บังคับ)</p>
+                <div class="grid grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs font-medium text-slate-700 mb-1">มูลค่าทุนรวม (บาท)</label>
+                    <input type="number" step="0.01" min="0" id="inv-total-cost" oninput="calcInvUnitCost()" placeholder="เช่น 120" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm outline-none focus:ring-2 focus:ring-sky-500" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-medium text-slate-700 mb-1">จำนวนชิ้น (ตัวหาร)</label>
+                    <input type="number" min="1" id="inv-cost-qty" oninput="calcInvUnitCost()" placeholder="เช่น 12" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm outline-none focus:ring-2 focus:ring-sky-500" />
+                  </div>
                 </div>
               </div>
               <div class="grid grid-cols-2 gap-3">
@@ -1173,6 +1186,17 @@
     }
 
     // Inventory
+    function calcInvUnitCost() {
+      const totalCost = Number(document.getElementById('inv-total-cost')?.value) || 0;
+      const costQtyInput = Number(document.getElementById('inv-cost-qty')?.value) || 0;
+      const fallbackQty = Math.abs(Number(document.getElementById('inv-qty')?.value) || 0);
+      const divisor = costQtyInput > 0 ? costQtyInput : fallbackQty;
+      if (totalCost > 0 && divisor > 0) {
+        const unitCost = totalCost / divisor;
+        document.getElementById('inv-cost').value = unitCost.toFixed(2);
+      }
+    }
+
     function lookupBarcode(code) {
       const clean = String(code || '').trim();
       if (!clean) return;
@@ -1396,6 +1420,10 @@
       document.getElementById('inv-form').reset();
       document.getElementById('inv-cost').value = 0;
       document.getElementById('inv-price').value = 0;
+      const tc = document.getElementById('inv-total-cost');
+      const cq = document.getElementById('inv-cost-qty');
+      if (tc) tc.value = '';
+      if (cq) cq.value = '';
       document.getElementById('inv-submit-btn').textContent = 'บันทึกคลังสินค้า';
       document.getElementById('inv-cancel-edit-btn').classList.add('hidden');
       updateInvPrevQty();

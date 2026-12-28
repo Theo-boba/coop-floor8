@@ -1,0 +1,104 @@
+:root {
+  --bg-from: #064e3b;
+  --bg-via: #065f46;
+  --bg-to: #022c22;
+  --card-bg: rgba(255, 255, 255, 0.96);
+  --accent: #059669;
+  --accent-dark: #064e3b;
+  --nav-bg: rgba(6, 78, 59, 0.85);
+}
+
+body[data-theme="emerald"] {
+  --bg-from: #064e3b;
+  --bg-via: #065f46;
+  --bg-to: #022c22;
+  --card-bg: rgba(255, 255, 255, 0.96);
+  --accent: #059669;
+  --accent-dark: #064e3b;
+  --nav-bg: rgba(6, 78, 59, 0.9);
+}
+
+body[data-theme="navy"] {
+  --bg-from: #0f172a;
+  --bg-via: #1e3a8a;
+  --bg-to: #0c4a6e;
+  --card-bg: rgba(255, 255, 255, 0.96);
+  --accent: #2563eb;
+  --accent-dark: #1e3a8a;
+  --nav-bg: rgba(15, 23, 42, 0.92);
+}
+
+body[data-theme="indigo"] {
+  --bg-from: #2e1065;
+  --bg-via: #4c1d95;
+  --bg-to: #1e1b4b;
+  --card-bg: rgba(255, 255, 255, 0.96);
+  --accent: #7c3aed;
+  --accent-dark: #4c1d95;
+  --nav-bg: rgba(46, 16, 101, 0.92);
+}
+
+body[data-theme="sunset"] {
+  --bg-from: #78350f;
+  --bg-via: #b45309;
+  --bg-to: #451a03;
+  --card-bg: rgba(255, 255, 255, 0.96);
+  --accent: #d97706;
+  --accent-dark: #92400e;
+  --nav-bg: rgba(120, 53, 15, 0.92);
+}
+
+body[data-theme="slate"] {
+  --bg-from: #f1f5f9;
+  --bg-via: #e2e8f0;
+  --bg-to: #cbd5e1;
+  --card-bg: #ffffff;
+  --accent: #334155;
+  --accent-dark: #0f172a;
+  --nav-bg: rgba(255, 255, 255, 0.95);
+}
+
+body {
+  font-family: 'Noto Sans Thai', 'Inter', sans-serif;
+  background: linear-gradient(135deg, var(--bg-from) 0%, var(--bg-via) 50%, var(--bg-to) 100%);
+  min-height: 100vh;
+  color: #1e293b;
+  transition: background 0.3s ease;
+}
+
+h1, h2, h3, .font-heading {
+  font-family: 'Prompt', 'Noto Sans Thai', sans-serif;
+}
+
+.glass-card {
+  background: var(--card-bg);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.25);
+}
+
+.top-nav {
+  background: var(--nav-bg);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+body[data-theme="slate"] .top-nav {
+  color: #0f172a;
+  border-bottom: 1px solid #cbd5e1;
+}
+body[data-theme="slate"] .top-nav .nav-text {
+  color: #0f172a !important;
+}
+body[data-theme="slate"] .top-nav .nav-subtext {
+  color: #475569 !important;
+}
+
+.tab-btn {
+  transition: all 0.2s ease;
+}
+.tab-btn.active {
+  background: var(--accent);
+  color: #ffffff !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+}

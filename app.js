@@ -216,11 +216,7 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
   localStorage.setItem('coop_users', JSON.stringify(users));
   renderUsers();
 
-  const ok = await sendToSheet({ action: 'user_add', username, password, displayName: username, role, isAdmin: false });
-  if (ok) {
-    // ตั้งค่าสถานะเป็นรออนุมัติ (isBanned: true) ใน Google Sheets ทันที
-    await sendToSheet({ action: 'user_ban', username, banned: true });
-  }
+  const ok = await sendToSheet({ action: 'user_add', username, password, displayName: username, role, isAdmin: false, isBanned: true });
   e.target.reset();
   switchAuthTab('login');
   document.getElementById('login-username').value = username;

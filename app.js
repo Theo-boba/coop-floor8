@@ -161,7 +161,6 @@ function openCustomerDisplay() {
   customerDisplayWin.document.close();
   setTimeout(broadcastCustomerDisplay, 250);
 }
-}
 
 function canEditDelete() {
   return Boolean(currentUser && currentUser.isAdmin === true);
@@ -1387,7 +1386,6 @@ function setPosPaymentMethod(method) {
     if (transferSection) transferSection.classList.remove('hidden');
   }
   broadcastCustomerDisplay();
-}
 }
 
 function renderPosDailySummary() {

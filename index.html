@@ -17,6 +17,28 @@
   <!-- Toast Notification -->
   <div id="toast" class="fixed bottom-5 right-5 z-50 hidden max-w-sm px-4 py-3 rounded-xl shadow-xl text-white text-sm font-medium transition-all"></div>
 
+  <!-- Modal ยืนยันการส่งคำขอซื้อหุ้น (รอ Admin อนุมัติ) -->
+  <div id="share-confirm-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl space-y-4">
+      <div class="text-center">
+        <div class="w-12 h-12 mx-auto mb-2 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center text-2xl">⏳</div>
+        <h3 class="font-heading font-bold text-lg text-slate-800">ยืนยันคำขอซื้อหุ้น</h3>
+        <p class="text-xs text-amber-700 font-medium mt-1">รายการนี้จะอยู่ในสถานะ <strong>รอ Admin อนุมัติ</strong></p>
+      </div>
+      <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-sm">
+        <div class="flex justify-between"><span class="text-slate-500">ผู้ถือหุ้น</span><span id="share-confirm-member" class="font-semibold text-slate-800">-</span></div>
+        <div class="flex justify-between"><span class="text-slate-500">จำนวนหุ้น</span><span id="share-confirm-qty" class="font-semibold text-slate-800">-</span></div>
+        <div class="flex justify-between"><span class="text-slate-500">ราคาต่อหุ้น</span><span id="share-confirm-price" class="font-semibold text-slate-800">-</span></div>
+        <div class="flex justify-between pt-2 border-t border-slate-200"><span class="font-semibold text-slate-700">ยอดรวม</span><span id="share-confirm-total" class="font-heading font-bold text-emerald-700">-</span></div>
+      </div>
+      <p class="text-[11px] text-slate-500 text-center">ยอดหุ้นและรายรับจะถูกบันทึกเข้าสู่ระบบหลังจาก Admin ตรวจสอบและกดอนุมัติแล้วเท่านั้น</p>
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button type="button" onclick="closeShareConfirmModal()" class="py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-heading font-medium text-sm transition">ยกเลิก</button>
+        <button type="button" onclick="confirmShareSubmit()" class="py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-heading font-semibold text-sm shadow transition">ยืนยันส่งคำขอ</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== LOGIN SCREEN ==================== -->
   <div id="login-screen" class="min-h-screen flex items-center justify-center p-4">
     <div class="glass-card w-full max-w-md rounded-3xl p-8">

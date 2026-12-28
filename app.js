@@ -1,4 +1,4 @@
-const DEFAULT_SHEETS_URL = 'https://your-worker-name.your-subdomain.workers.dev';
+const DEFAULT_SHEETS_URL = 'https://coop8-api.p02365.workers.dev/';
 
 let sheetsUrl = localStorage.getItem('coop_sheets_url') || DEFAULT_SHEETS_URL;
 let currentUser = JSON.parse(localStorage.getItem('coop_user') || 'null');

@@ -1,4 +1,5 @@
-const DEFAULT_SHEETS_URL = 'https://coop8-api.p02365.workers.dev/';
+const DEFAULT_SHEETS_URL = 'https://coop8-api.p02365.workers.dev';
+const INVITE_CODE = 'PPTN_22';
 
 let sheetsUrl = localStorage.getItem('coop_sheets_url') || DEFAULT_SHEETS_URL;
 let currentUser = JSON.parse(localStorage.getItem('coop_user') || 'null');
@@ -159,7 +160,7 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
     return;
   }
   if (found.isBanned) {
-    showToast('บัญชีนี้ถูกระงับการใช้งาน', true);
+    showToast('บัญชีนี้กำลังรออนุมัติจาก Admin หรือถูกระงับการใช้งาน', true);
     return;
   }
 
@@ -180,14 +181,19 @@ function switchAuthTab(mode) {
     : 'py-2 rounded-lg text-sm font-heading font-medium text-slate-500 hover:text-slate-700 transition';
 }
 
-// Register (สร้างบัญชีใหม่)
+// Register (สร้างบัญชีใหม่ - ต้องใช้ Invite Code + รอ Admin อนุมัติ)
 document.getElementById('register-form').addEventListener('submit', async (e) => {
   e.preventDefault();
+  const inviteInput = (document.getElementById('reg-invite')?.value || '').trim();
   const username = document.getElementById('reg-username').value.trim().toLowerCase();
   const role = document.getElementById('reg-role').value;
   const password = document.getElementById('reg-password').value;
   const confirmPwd = document.getElementById('reg-confirm').value;
 
+  if (inviteInput !== INVITE_CODE) {
+    showToast('รหัสเข้าร่วมสหกรณ์ไม่ถูกต้อง', true);
+    return;
+  }
   if (!username || !password) {
     showToast('กรุณากรอกข้อมูลให้ครบถ้วน', true);
     return;
@@ -204,19 +210,24 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
     return;
   }
 
-  const newUser = { username, password, displayName: username, role, isAdmin: false, isBanned: false };
+  // บัญชีใหม่ต้องรอ Admin อนุมัติ (isBanned: true) โดยไม่กระทบผู้ใช้เดิม
+  const newUser = { username, password, displayName: username, role, isAdmin: false, isBanned: true };
   users.push(newUser);
   localStorage.setItem('coop_users', JSON.stringify(users));
   renderUsers();
 
   const ok = await sendToSheet({ action: 'user_add', username, password, displayName: username, role, isAdmin: false });
+  if (ok) {
+    // ตั้งค่าสถานะเป็นรออนุมัติ (isBanned: true) ใน Google Sheets ทันที
+    await sendToSheet({ action: 'user_ban', username, banned: true });
+  }
   e.target.reset();
   switchAuthTab('login');
   document.getElementById('login-username').value = username;
   if (ok) {
-    showToast('สร้างบัญชีสำเร็จแล้ว สามารถเข้าสู่ระบบได้ทันที');
+    showToast('ส่งคำขอสร้างบัญชีแล้ว กรุณารอ Admin กดอนุมัติก่อนเข้าสู่ระบบ');
   } else {
-    showToast('สร้างบัญชีในเครื่องแล้ว (ซิงค์ชีตไม่สำเร็จ)', true);
+    showToast('สร้างบัญชีรออนุมัติในเครื่องแล้ว (ซิงค์ชีตไม่สำเร็จ)', true);
   }
 });
 
@@ -739,7 +750,7 @@ async function toggleBanUser(index) {
   localStorage.setItem('coop_users', JSON.stringify(users));
   renderUsers();
   const ok = await sendToSheet({ action: 'user_ban', username: u.username, banned: u.isBanned });
-  if (ok) showToast(u.isBanned ? 'ระงับบัญชีแล้ว' : 'ปลดระงับบัญชีแล้ว');
+  if (ok) showToast(u.isBanned ? 'ระงับบัญชีแล้ว' : 'อนุมัติ / ปลดระงับบัญชีแล้ว');
 }
 
 async function deleteUser(index) {
@@ -1042,9 +1053,9 @@ function renderUsers() {
         <td class="p-3 font-medium">${u.username}</td>
         <td class="p-3">${u.role || 'สมาชิกทั่วไป'}</td>
         <td class="p-3">${u.isAdmin ? '<span class="px-2 py-0.5 rounded-full text-xs bg-indigo-100 text-indigo-700">Admin</span>' : 'สมาชิก'}</td>
-        <td class="p-3">${u.isBanned ? '<span class="px-2 py-0.5 rounded-full text-xs bg-rose-100 text-rose-700">ถูกระงับ</span>' : '<span class="px-2 py-0.5 rounded-full text-xs bg-emerald-100 text-emerald-700">ปกติ</span>'}</td>
+        <td class="p-3">${u.isBanned ? '<span class="px-2 py-0.5 rounded-full text-xs bg-amber-100 text-amber-800 font-medium">รออนุมัติ / ถูกระงับ</span>' : '<span class="px-2 py-0.5 rounded-full text-xs bg-emerald-100 text-emerald-700">ปกติ</span>'}</td>
         <td class="p-3 text-center whitespace-nowrap">
-          <button onclick="toggleBanUser(${i})" class="px-2 py-1 mr-1 rounded-lg bg-amber-100 text-amber-800 hover:bg-amber-200 text-xs">${u.isBanned ? 'ปลดระงับ' : 'ระงับ'}</button>
+          <button onclick="toggleBanUser(${i})" class="px-2 py-1 mr-1 rounded-lg ${u.isBanned ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200' : 'bg-amber-100 text-amber-800 hover:bg-amber-200'} text-xs font-medium">${u.isBanned ? 'อนุมัติ / ปลดระงับ' : 'ระงับ'}</button>
           <button onclick="deleteUser(${i})" class="px-2 py-1 rounded-lg bg-rose-100 text-rose-700 hover:bg-rose-200 text-xs">ลบ</button>
         </td>
       </tr>`).join('')

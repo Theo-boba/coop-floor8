@@ -39,6 +39,25 @@
     </div>
   </div>
 
+  <!-- Modal แสดง QR พร้อมเพย์ล็อกยอดเงิน (กรณีใช้ 1 จอ) -->
+  <div id="pos-qr-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl space-y-4 text-center">
+      <div>
+        <span class="inline-block px-3 py-1 rounded-full bg-sky-100 text-sky-800 text-xs font-heading font-semibold mb-2">📱 สแกนจ่ายด้วยพร้อมเพย์</span>
+        <h3 class="font-heading font-bold text-lg text-slate-800">สหกรณ์ชั้น 8</h3>
+        <p id="pos-qr-modal-total" class="text-3xl font-heading font-bold text-emerald-700 mt-1">฿0.00</p>
+      </div>
+      <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 inline-block mx-auto">
+        <img id="pos-qr-modal-img" src="" alt="PromptPay QR" class="w-56 h-56 mx-auto rounded-xl bg-white" onerror="this.src='https://placehold.co/240x240/f1f5f9/334155?text=QR+Error'" />
+      </div>
+      <p class="text-xs text-slate-500">ยอดเงินถูกล็อกอัตโนมัติ ลูกค้าสแกนแล้วกดยืนยันได้เลย</p>
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button type="button" onclick="closePosQrModal()" class="py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-heading font-medium text-sm transition">ปิดหน้าต่าง</button>
+        <button type="button" onclick="closePosQrModal();checkoutPos();" class="py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-heading font-semibold text-sm shadow transition">✅ รับเงินแล้ว</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== LOGIN SCREEN ==================== -->
   <div id="login-screen" class="min-h-screen flex items-center justify-center p-4">
     <div class="glass-card w-full max-w-md rounded-3xl p-8">
@@ -272,9 +291,14 @@
                 <h2 class="font-heading font-bold text-xl text-slate-800">🛒 หน้าร้านขายสินค้า (POS)</h2>
                 <p class="text-xs text-slate-500">สแกนบาร์โค้ดหรือแตะที่สินค้าเพื่อเพิ่มลงตะกร้า</p>
               </div>
-              <button type="button" id="pos-scanner-btn" onclick="togglePosScanner()" class="px-3.5 py-2 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow transition">
-                📷 เปิดกล้องสแกนขาย
-              </button>
+              <div class="flex items-center gap-2 flex-wrap">
+                <button type="button" onclick="openCustomerDisplay()" class="px-3.5 py-2 rounded-xl text-sm font-medium bg-sky-600 hover:bg-sky-700 text-white shadow transition">
+                  🖥️ จอฝั่งลูกค้า
+                </button>
+                <button type="button" id="pos-scanner-btn" onclick="togglePosScanner()" class="px-3.5 py-2 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow transition">
+                  📷 เปิดกล้องสแกนขาย
+                </button>
+              </div>
             </div>
 
             <!-- กล้องสแกนสำหรับหน้าร้าน -->
@@ -340,6 +364,13 @@
                   <label class="block text-xs font-medium text-slate-600 mb-1">เงินทอน (บาท)</label>
                   <div id="pos-change" class="w-full px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-sm font-heading font-bold text-sky-700">฿0.00</div>
                 </div>
+              </div>
+
+              <!-- ปุ่มแสดง QR พร้อมเพย์ (แสดงเมื่อเลือกโอน/พร้อมเพย์) -->
+              <div id="pos-transfer-section" class="hidden pt-1">
+                <button type="button" onclick="openPosQrModal()" class="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-heading font-semibold text-sm shadow transition">
+                  📱 แสดง QR พร้อมเพย์ล็อกยอดเงิน
+                </button>
               </div>
 
               <button type="button" onclick="checkoutPos()" id="pos-checkout-btn" class="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-800 hover:from-emerald-500 hover:to-emerald-700 text-white font-heading font-bold text-base shadow-lg transition">

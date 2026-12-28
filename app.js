@@ -36,15 +36,15 @@ function buildPromptPayQrUrl(amount) {
   if (!cleanId) return 'https://placehold.co/240x240/f1f5f9/334155?text=Set+PromptPay';
   return `https://promptpay.io/${cleanId}/${amt}.png`;
 }
-
-function broadcastCustomerDisplay() {
+function broadcastCustomerDisplay(extra = {}) {
   const total = posCart.reduce((s, c) => s + (c.qty * c.price), 0);
   const payload = {
     cart: posCart,
     total,
     paymentMethod: posPaymentMethod,
     qrUrl: buildPromptPayQrUrl(total),
-    updatedAt: Date.now()
+    updatedAt: Date.now(),
+    ...extra
   };
   if (posBroadcast) {
     try { posBroadcast.postMessage(payload); } catch (err) { console.error(err); }
@@ -92,8 +92,14 @@ function openCustomerDisplay() {
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&family=Prompt:wght@600;700&display=swap" rel="stylesheet" />
     <style>body{font-family:'Noto Sans Thai',sans-serif;background:linear-gradient(135deg,#064e3b,#065f46,#022c22);min-height:100vh;}.font-heading{font-family:'Prompt',sans-serif;}</style>
   </head>
-  <body class="p-6 text-slate-800 flex items-center justify-center">
-    <div class="w-full max-w-5xl bg-white/95 rounded-3xl shadow-2xl overflow-hidden grid grid-cols-1 md:grid-cols-5 min-h-[520px]">
+  <body class="p-6 text-slate-800 flex items-center justify-center relative">
+    <!-- ปุ่มขยายเต็มจอ (Fullscreen) -->
+    <button id="fs-btn" onclick="toggleFullscreen()" class="fixed top-4 right-4 z-50 px-3.5 py-2 rounded-xl bg-white/20 hover:bg-white/30 text-white text-xs font-heading font-semibold backdrop-blur border border-white/25 transition cursor-pointer">
+      ⛶ ขยายเต็มจอ
+    </button>
+
+    <!-- หน้าจอแสดงรายการสินค้า & QR พร้อมเพย์ -->
+    <div id="cust-main-card" class="w-full max-w-5xl bg-white/95 rounded-3xl shadow-2xl overflow-hidden grid grid-cols-1 md:grid-cols-5 min-h-[520px]">
       <div class="md:col-span-3 p-6 flex flex-col justify-between border-b md:border-b-0 md:border-r border-slate-200">
         <div>
           <div class="flex items-center gap-3 pb-4 border-b border-slate-200">
@@ -125,16 +131,99 @@ function openCustomerDisplay() {
         </div>
       </div>
     </div>
+
+    <!-- หน้าจอ "ขอบคุณ & เงินทอน" หลังคิดเงินเสร็จ -->
+    <div id="cust-thankyou-card" class="hidden w-full max-w-3xl bg-white/95 rounded-3xl shadow-2xl p-10 text-center space-y-5">
+      <div class="w-24 h-24 mx-auto rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-5xl">✅</div>
+      <div>
+        <h2 class="font-heading font-bold text-3xl text-slate-800">ชำระเงินเรียบร้อย!</h2>
+        <p class="text-lg text-emerald-700 font-medium mt-1">ขอบคุณที่อุดหนุนสหกรณ์ชั้น 8 ครับ ❤️</p>
+      </div>
+      <div class="max-w-md mx-auto p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3 text-base">
+        <div class="flex justify-between items-center">
+          <span class="text-slate-500">ยอดชำระรวม</span>
+          <span id="ty-total" class="font-heading font-bold text-xl text-slate-800">฿0.00</span>
+        </div>
+        <div id="ty-cash-row" class="hidden space-y-2 pt-2 border-t border-slate-200">
+          <div class="flex justify-between items-center">
+            <span class="text-slate-500">รับเงินสด</span>
+            <span id="ty-received" class="font-semibold text-slate-700">฿0.00</span>
+          </div>
+          <div class="flex justify-between items-center pt-1">
+            <span class="font-heading font-bold text-lg text-emerald-800">เงินทอน</span>
+            <span id="ty-change" class="font-heading font-bold text-3xl text-emerald-700">฿0.00</span>
+          </div>
+        </div>
+        <div id="ty-transfer-row" class="hidden pt-2 border-t border-slate-200 text-sky-700 font-heading font-semibold">
+          📱 ชำระด้วยการโอน / พร้อมเพย์เรียบร้อยแล้ว
+        </div>
+      </div>
+    </div>
+
     <script>
+      let tyTimer = null;
+      function toggleFullscreen() {
+        const btn = document.getElementById('fs-btn');
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen().then(() => {
+            if (btn) btn.textContent = '🗗 ออกจากเต็มจอ';
+          }).catch(() => {});
+        } else {
+          document.exitFullscreen().then(() => {
+            if (btn) btn.textContent = '⛶ ขยายเต็มจอ';
+          }).catch(() => {});
+        }
+      }
+      document.addEventListener('fullscreenchange', () => {
+        const btn = document.getElementById('fs-btn');
+        if (btn) btn.textContent = document.fullscreenElement ? '🗗 ออกจากเต็มจอ' : '⛶ ขยายเต็มจอ';
+      });
+
       function renderCustomerScreen(data) {
         if (!data) return;
+        const fmt = (n) => '฿' + (Number(n)||0).toLocaleString('th-TH',{minimumFractionDigits:2,maximumFractionDigits:2});
+        const mainCard = document.getElementById('cust-main-card');
+        const tyCard = document.getElementById('cust-thankyou-card');
+
+        if (data.status === 'thankyou') {
+          clearTimeout(tyTimer);
+          document.getElementById('ty-total').textContent = fmt(data.paidTotal || 0);
+          const cashRow = document.getElementById('ty-cash-row');
+          const trRow = document.getElementById('ty-transfer-row');
+          if (data.paidMethod === 'transfer') {
+            cashRow.classList.add('hidden');
+            trRow.classList.remove('hidden');
+          } else {
+            trRow.classList.add('hidden');
+            if ((Number(data.received) || 0) > 0) {
+              document.getElementById('ty-received').textContent = fmt(data.received);
+              document.getElementById('ty-change').textContent = fmt(data.change || 0);
+              cashRow.classList.remove('hidden');
+            } else {
+              cashRow.classList.add('hidden');
+            }
+          }
+          mainCard.classList.add('hidden');
+          tyCard.classList.remove('hidden');
+          tyTimer = setTimeout(() => {
+            tyCard.classList.add('hidden');
+            mainCard.classList.remove('hidden');
+          }, 4000);
+          return;
+        }
+
+        if (Array.isArray(data.cart) && data.cart.length > 0) {
+          clearTimeout(tyTimer);
+          tyCard.classList.add('hidden');
+          mainCard.classList.remove('hidden');
+        }
+
         const itemsEl = document.getElementById('cust-items');
         const totalEl = document.getElementById('cust-total');
         const qrWrap = document.getElementById('cust-qr-wrap');
         const waitWrap = document.getElementById('cust-wait-wrap');
         const qrImg = document.getElementById('cust-qr-img');
         const cart = Array.isArray(data.cart) ? data.cart : [];
-        const fmt = (n) => '฿' + (Number(n)||0).toLocaleString('th-TH',{minimumFractionDigits:2,maximumFractionDigits:2});
         totalEl.textContent = fmt(data.total || 0);
         itemsEl.innerHTML = cart.length
           ? cart.map(c => '<div class="py-3 flex justify-between items-center text-base"><div><div class="font-semibold text-slate-800">'+c.name+'</div><div class="text-xs text-slate-500">'+fmt(c.price)+' × '+c.qty+'</div></div><div class="font-heading font-bold text-emerald-700">'+fmt(c.price*c.qty)+'</div></div>').join('')
@@ -1690,6 +1779,8 @@ async function checkoutPos() {
   const now = new Date().toISOString().replace('T', ' ').slice(0, 19);
   const today = todayStr();
   const member = currentUser ? currentUser.username : 'POS';
+  const paidMethod = posPaymentMethod;
+  const receivedCash = Number(document.getElementById('pos-cash-received')?.value) || 0;
   let totalAmount = 0;
   const noteParts = [];
   const latestMap = getLatestInventoryMap();
@@ -1717,7 +1808,7 @@ async function checkoutPos() {
     }
     localStorage.setItem('coop_inventory', JSON.stringify(inventory));
 
-    const payTag = posPaymentMethod === 'transfer' ? '[โอน]' : '[เงินสด]';
+    const payTag = paidMethod === 'transfer' ? '[โอน]' : '[เงินสด]';
     const txItem = {
       date: today,
       member,
@@ -1730,9 +1821,17 @@ async function checkoutPos() {
     localStorage.setItem('coop_tx', JSON.stringify(transactions));
     await sendToSheet({ action: 'tx_add', ...txItem });
 
+    const changeAmount = Math.max(0, receivedCash - totalAmount);
     clearPosCart();
+    broadcastCustomerDisplay({
+      status: 'thankyou',
+      paidTotal: totalAmount,
+      paidMethod,
+      received: receivedCash,
+      change: changeAmount
+    });
     renderAll();
-    showToast(`บันทึกการขายสำเร็จ! (${posPaymentMethod === 'transfer' ? 'โอน/พร้อมเพย์' : 'เงินสด'}) ยอดรวม ${fmtMoney(totalAmount)}`);
+    showToast(`บันทึกการขายสำเร็จ! (${paidMethod === 'transfer' ? 'โอน/พร้อมเพย์' : 'เงินสด'}) ยอดรวม ${fmtMoney(totalAmount)}`);
   } catch (err) {
     console.error(err);
     showToast('เกิดข้อผิดพลาดในการบันทึกการขาย', true);

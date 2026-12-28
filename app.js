@@ -516,11 +516,53 @@ function cancelEditShare() {
 
 async function deleteShare(index) {
   if (!canEditDelete()) { showToast('เฉพาะ Admin เท่านั้นที่ลบประวัติการซื้อหุ้นได้', true); return; }
+  const target = shares[index];
+  if (!target) return;
+
+  const isPending = isSharePending(target);
+  const tDate = String(target.date || '');
+  const tMember = String(target.member || '').trim();
+  const tAmount = Number(target.totalValue) || ((Number(target.shares) || 0) * (Number(target.pricePerShare) || 0));
+
   shares.splice(index, 1);
   localStorage.setItem('coop_shares', JSON.stringify(shares));
+
+  // ลบรายการรายรับ "ค่าหุ้น" ที่ตรงกันในหน้าประวัติหลัก (กรณีเป็นหุ้นที่อนุมัติแล้ว)
+  let linkedTxIdx = -1;
+  if (!isPending && tMember && tAmount > 0) {
+    for (let i = transactions.length - 1; i >= 0; i--) {
+      const tx = transactions[i];
+      if (
+        String(tx.date || '') === tDate &&
+        String(tx.member || '').trim() === tMember &&
+        tx.type === 'income' &&
+        String(tx.category || '').trim() === 'ค่าหุ้น' &&
+        Number(tx.amount) === tAmount
+      ) {
+        linkedTxIdx = i;
+        break;
+      }
+    }
+    if (linkedTxIdx !== -1) {
+      transactions.splice(linkedTxIdx, 1);
+      localStorage.setItem('coop_tx', JSON.stringify(transactions));
+    }
+  }
+
   renderAll();
-  const ok = await sendToSheet({ action: 'share_delete', rowIndex: index });
-  if (ok) showToast('ลบประวัติการซื้อหุ้นออกจาก Google Sheets แล้ว');
+  const okShare = await sendToSheet({
+    action: 'share_delete',
+    rowIndex: index,
+    date: tDate,
+    member: tMember,
+    totalValue: tAmount
+  });
+  const okTx = linkedTxIdx !== -1 ? await sendToSheet({ action: 'tx_delete', rowIndex: linkedTxIdx }) : true;
+  if (okShare && okTx) {
+    showToast(linkedTxIdx !== -1
+      ? 'ลบประวัติการซื้อหุ้นและรายรับที่เกี่ยวข้องออกจาก Google Sheets แล้ว'
+      : 'ลบประวัติการซื้อหุ้นออกจาก Google Sheets แล้ว');
+  }
 }
 
 // Inventory
@@ -804,11 +846,47 @@ function cancelEditInv() {
 
 async function deleteInv(index) {
   if (!canEditDelete()) { showToast('เฉพาะ Admin เท่านั้นที่ลบรายการคลังสินค้าได้', true); return; }
+  const target = inventory[index];
+  if (!target) return;
+
+  const tName = String(target.name || '').trim();
+  const tCat = String(target.category || '').trim();
+  const tQty = Math.abs(Number(target.qty) || 0);
+  const tDate = String(target.timestamp || '').slice(0, 10);
+
   inventory.splice(index, 1);
   localStorage.setItem('coop_inventory', JSON.stringify(inventory));
-  renderInventory();
-  const ok = await sendToSheet({ action: 'inv_delete', rowIndex: index });
-  if (ok) showToast('ลบรายการคลังสินค้าออกจาก Google Sheets แล้ว');
+
+  // ลบรายการรายจ่าย "ซื้อสินค้าเข้าร้าน" ที่ตรงกันในหน้าประวัติหลัก
+  let linkedTxIdx = -1;
+  if (tCat.includes('สินค้าเข้า') && tName && tQty > 0) {
+    const matchTag = `คลังสินค้า: ${tName} x${tQty}`;
+    for (let i = transactions.length - 1; i >= 0; i--) {
+      const tx = transactions[i];
+      if (
+        tx.type === 'expense' &&
+        String(tx.category || '').trim() === 'ซื้อสินค้าเข้าร้าน' &&
+        String(tx.note || '').includes(matchTag) &&
+        (!tDate || String(tx.date || '') === tDate)
+      ) {
+        linkedTxIdx = i;
+        break;
+      }
+    }
+    if (linkedTxIdx !== -1) {
+      transactions.splice(linkedTxIdx, 1);
+      localStorage.setItem('coop_tx', JSON.stringify(transactions));
+    }
+  }
+
+  renderAll();
+  const okInv = await sendToSheet({ action: 'inv_delete', rowIndex: index });
+  const okTx = linkedTxIdx !== -1 ? await sendToSheet({ action: 'tx_delete', rowIndex: linkedTxIdx }) : true;
+  if (okInv && okTx) {
+    showToast(linkedTxIdx !== -1
+      ? 'ลบรายการคลังสินค้าและรายจ่ายที่เกี่ยวข้องออกจาก Google Sheets แล้ว'
+      : 'ลบรายการคลังสินค้าออกจาก Google Sheets แล้ว');
+  }
 }
 
 // ==================== USERS ====================

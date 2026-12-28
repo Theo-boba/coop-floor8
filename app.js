@@ -241,6 +241,19 @@ function enterApp() {
   document.getElementById('nav-users').classList.toggle('hidden', !isAdmin);
   document.getElementById('nav-sheets').classList.toggle('hidden', !isAdmin);
 
+  // ล็อกราคาต่อหุ้นสำหรับสมาชิกทั่วไป (Admin แก้ไขได้)
+  const sharePriceEl = document.getElementById('share-price');
+  if (sharePriceEl) {
+    sharePriceEl.readOnly = !isAdmin;
+    sharePriceEl.className = isAdmin
+      ? 'w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-800 outline-none focus:ring-2 focus:ring-emerald-500'
+      : 'w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-100 text-slate-700 outline-none cursor-not-allowed';
+  }
+  const shareSubmitBtn = document.getElementById('share-submit-btn');
+  if (shareSubmitBtn && editingShareIndex === null) {
+    shareSubmitBtn.textContent = isAdmin ? 'บันทึกการซื้อหุ้น' : 'ส่งคำขอซื้อหุ้น (รอ Admin อนุมัติ)';
+  }
+
   renderAll();
   syncFromSheets(false);
 }
@@ -338,35 +351,118 @@ async function deleteTx(index) {
 }
 
 // Shares
+let pendingShareRequest = null;
+
+function isSharePending(s) {
+  return String(s && s.note ? s.note : '').includes('[รออนุมัติ]');
+}
+
 function calcShareTotal() {
   const q = Number(document.getElementById('share-qty').value) || 0;
   const p = Number(document.getElementById('share-price').value) || 0;
   document.getElementById('share-total-preview').textContent = fmtMoney(q * p);
 }
 
+function closeShareConfirmModal() {
+  pendingShareRequest = null;
+  const modal = document.getElementById('share-confirm-modal');
+  if (modal) modal.classList.add('hidden');
+}
+
+async function confirmShareSubmit() {
+  if (!pendingShareRequest) return;
+  const item = pendingShareRequest;
+  closeShareConfirmModal();
+
+  shares.push(item);
+  localStorage.setItem('coop_shares', JSON.stringify(shares));
+  renderAll();
+  document.getElementById('share-qty').value = '';
+  document.getElementById('share-note').value = '';
+  calcShareTotal();
+
+  const ok = await sendToSheet({ action: 'share_add', ...item });
+  if (ok) showToast('ส่งคำขอซื้อหุ้นแล้ว กรุณารอ Admin กดอนุมัติ');
+}
+
+async function approveShare(index) {
+  if (!canEditDelete()) { showToast('เฉพาะ Admin เท่านั้นที่อนุมัติหุ้นได้', true); return; }
+  const r = shares[index];
+  if (!r) return;
+  const cleanNote = String(r.note || '').replace(/\[รออนุมัติ\]\s*/g, '').trim();
+  const updated = {
+    date: r.date || todayStr(),
+    member: r.member || '',
+    shares: Number(r.shares) || 0,
+    pricePerShare: Number(r.pricePerShare) || 50,
+    totalValue: (Number(r.shares) || 0) * (Number(r.pricePerShare) || 50),
+    note: cleanNote
+  };
+  shares[index] = updated;
+  localStorage.setItem('coop_shares', JSON.stringify(shares));
+
+  const shareTx = {
+    date: updated.date,
+    member: updated.member,
+    type: 'income',
+    category: 'ค่าหุ้น',
+    amount: updated.totalValue,
+    note: `ซื้อหุ้น ${updated.shares} หุ้น${updated.note ? ' - ' + updated.note : ''}`
+  };
+  transactions.push(shareTx);
+  localStorage.setItem('coop_tx', JSON.stringify(transactions));
+
+  renderAll();
+  const ok1 = await sendToSheet({ action: 'share_update', rowIndex: index, ...updated });
+  const ok2 = await sendToSheet({ action: 'tx_add', ...shareTx });
+  if (ok1 && ok2) showToast(`อนุมัติหุ้นของ ${updated.member} และลงรายรับเรียบร้อยแล้ว`);
+}
+
 document.getElementById('share-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const sharesQty = Number(document.getElementById('share-qty').value);
   const pricePerShare = Number(document.getElementById('share-price').value);
+  const rawNote = document.getElementById('share-note').value.trim();
+  const isAdmin = canEditDelete();
+
+  if (sharesQty <= 0 || pricePerShare <= 0) {
+    showToast('กรุณากรอกจำนวนหุ้นให้ถูกต้อง', true);
+    return;
+  }
+
   const item = {
     date: document.getElementById('share-date').value,
     member: currentUser ? currentUser.username : document.getElementById('share-member').value.trim(),
     shares: sharesQty,
     pricePerShare: pricePerShare,
     totalValue: sharesQty * pricePerShare,
-    note: document.getElementById('share-note').value.trim()
+    note: rawNote
   };
 
   if (editingShareIndex !== null) {
-    if (!canEditDelete()) { showToast('เฉพาะ Admin เท่านั้นที่แก้ไขประวัติการซื้อหุ้นได้', true); return; }
+    if (!isAdmin) { showToast('เฉพาะ Admin เท่านั้นที่แก้ไขประวัติการซื้อหุ้นได้', true); return; }
     const idx = editingShareIndex;
+    const wasPending = isSharePending(shares[idx]);
+    if (wasPending && !item.note.includes('[รออนุมัติ]')) {
+      item.note = `[รออนุมัติ] ${item.note}`.trim();
+    }
     shares[idx] = item;
     localStorage.setItem('coop_shares', JSON.stringify(shares));
     cancelEditShare();
     renderAll();
     const ok = await sendToSheet({ action: 'share_update', rowIndex: idx, ...item });
     if (ok) showToast('แก้ไขประวัติการซื้อหุ้นบน Google Sheets แล้ว');
+  } else if (!isAdmin) {
+    // สมาชิกทั่วไป: ติดป้าย [รออนุมัติ] และเปิดหน้าต่างยืนยันก่อนส่งคำขอ
+    item.note = `[รออนุมัติ] ${rawNote}`.trim();
+    pendingShareRequest = item;
+    document.getElementById('share-confirm-member').textContent = item.member;
+    document.getElementById('share-confirm-qty').textContent = `${item.shares.toLocaleString()} หุ้น`;
+    document.getElementById('share-confirm-price').textContent = fmtMoney(item.pricePerShare);
+    document.getElementById('share-confirm-total').textContent = fmtMoney(item.totalValue);
+    document.getElementById('share-confirm-modal').classList.remove('hidden');
   } else {
+    // Admin บันทึกและอนุมัติทันที
     shares.push(item);
     localStorage.setItem('coop_shares', JSON.stringify(shares));
 
@@ -414,7 +510,7 @@ function cancelEditShare() {
   document.getElementById('share-qty').value = '';
   document.getElementById('share-note').value = '';
   calcShareTotal();
-  document.getElementById('share-submit-btn').textContent = 'บันทึกการซื้อหุ้น';
+  document.getElementById('share-submit-btn').textContent = canEditDelete() ? 'บันทึกการซื้อหุ้น' : 'ส่งคำขอซื้อหุ้น (รอ Admin อนุมัติ)';
   document.getElementById('share-cancel-edit-btn').classList.add('hidden');
 }
 
@@ -911,6 +1007,8 @@ function renderShares() {
   let totalQty = 0, totalVal = 0;
   const byMember = {};
   shares.forEach(s => {
+    // นับเฉพาะหุ้นที่อนุมัติแล้วเข้า KPI และกราฟสัดส่วน
+    if (isSharePending(s)) return;
     const q = Number(s.shares) || 0;
     const v = Number(s.totalValue) || q * (Number(s.pricePerShare) || 0);
     totalQty += q;
@@ -944,21 +1042,29 @@ function renderShares() {
   const tbody = document.getElementById('share-history-tbody');
   if (tbody) {
     tbody.innerHTML = shares.length
-      ? [...shares].map((s, i) => ({ s, i })).reverse().map(({ s, i }) => `
-        <tr class="hover:bg-slate-50">
+      ? [...shares].map((s, i) => ({ s, i })).reverse().map(({ s, i }) => {
+        const pending = isSharePending(s);
+        const cleanNote = String(s.note || '').replace(/\[รออนุมัติ\]\s*/g, '').trim();
+        const statusBadge = pending
+          ? '<span class="ml-1.5 px-2 py-0.5 rounded-full text-[11px] bg-amber-100 text-amber-800 font-medium">รออนุมัติ</span>'
+          : '<span class="ml-1.5 px-2 py-0.5 rounded-full text-[11px] bg-emerald-100 text-emerald-700 font-medium">อนุมัติแล้ว</span>';
+        return `
+        <tr class="hover:bg-slate-50 ${pending ? 'bg-amber-50/40' : ''}">
           <td class="p-3">${s.date || ''}</td>
-          <td class="p-3 font-medium">${s.member || ''}</td>
+          <td class="p-3 font-medium">${s.member || ''}${statusBadge}</td>
           <td class="p-3 text-right">${Number(s.shares || 0).toLocaleString()}</td>
           <td class="p-3 text-right">${fmtMoney(s.pricePerShare)}</td>
-          <td class="p-3 text-right font-semibold text-emerald-700">${fmtMoney(s.totalValue)}</td>
-          <td class="p-3 text-slate-500">${s.note || '-'}</td>
+          <td class="p-3 text-right font-semibold ${pending ? 'text-amber-700' : 'text-emerald-700'}">${fmtMoney(s.totalValue)}</td>
+          <td class="p-3 text-slate-500">${cleanNote || '-'}</td>
           <td class="p-3 text-center whitespace-nowrap">
             ${isAdmin ? `
+              ${pending ? `<button onclick="approveShare(${i})" class="px-2 py-1 mr-1 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 text-xs font-medium">อนุมัติ</button>` : ''}
               <button onclick="editShare(${i})" class="px-2 py-1 mr-1 rounded-lg bg-amber-100 text-amber-800 hover:bg-amber-200 text-xs">แก้ไข</button>
               <button onclick="deleteShare(${i})" class="px-2 py-1 rounded-lg bg-rose-100 text-rose-700 hover:bg-rose-200 text-xs">ลบ</button>
-            ` : '<span class="text-xs text-slate-400">-</span>'}
+            ` : (pending ? '<span class="text-xs text-amber-700">รอ Admin อนุมัติ</span>' : '<span class="text-xs text-slate-400">-</span>')}
           </td>
-        </tr>`).join('')
+        </tr>`;
+      }).join('')
       : '<tr><td colspan="7" class="p-4 text-center text-slate-400">ยังไม่มีประวัติการซื้อหุ้น</td></tr>';
   }
 }

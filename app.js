@@ -1,5 +1,6 @@
 const DEFAULT_SHEETS_URL = 'https://coop8-api.p02365.workers.dev';
 const INVITE_CODE = 'PPTN_22';
+const PROMPTPAY_ID = '0812345678'; // เปลี่ยนเป็นเบอร์พร้อมเพย์จริงของสหกรณ์ได้ที่นี่
 
 let sheetsUrl = localStorage.getItem('coop_sheets_url') || DEFAULT_SHEETS_URL;
 let currentUser = JSON.parse(localStorage.getItem('coop_user') || 'null');
@@ -26,26 +27,140 @@ let posLastCode = '';
 let posLastCount = 0;
 let posManualArmed = false;
 let posPaymentMethod = 'cash';
+let customerDisplayWin = null;
+const posBroadcast = (typeof BroadcastChannel !== 'undefined') ? new BroadcastChannel('coop8_pos_display') : null;
 
-function playScanBeep() {
-  try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'square';
-    osc.frequency.setValueAtTime(2500, ctx.currentTime);
-    gain.gain.setValueAtTime(0.12, ctx.currentTime);
-    gain.gain.setValueAtTime(0.12, ctx.currentTime + 0.06);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.09);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.09);
-  } catch (err) {
-    console.error(err);
+function buildPromptPayQrUrl(amount) {
+  const cleanId = String(PROMPTPAY_ID || '').replace(/\D/g, '');
+  const amt = (Number(amount) || 0).toFixed(2);
+  if (!cleanId) return 'https://placehold.co/240x240/f1f5f9/334155?text=Set+PromptPay';
+  return `https://promptpay.io/${cleanId}/${amt}.png`;
+}
+
+function broadcastCustomerDisplay() {
+  const total = posCart.reduce((s, c) => s + (c.qty * c.price), 0);
+  const payload = {
+    cart: posCart,
+    total,
+    paymentMethod: posPaymentMethod,
+    qrUrl: buildPromptPayQrUrl(total),
+    updatedAt: Date.now()
+  };
+  if (posBroadcast) {
+    try { posBroadcast.postMessage(payload); } catch (err) { console.error(err); }
   }
+  if (customerDisplayWin && !customerDisplayWin.closed) {
+    try { customerDisplayWin.postMessage(payload, '*'); } catch (err) { console.error(err); }
+  }
+}
+
+function openPosQrModal() {
+  const total = posCart.reduce((s, c) => s + (c.qty * c.price), 0);
+  if (total <= 0) {
+    showToast('กรุณาเพิ่มสินค้าลงตะกร้าก่อนแสดง QR', true);
+    return;
+  }
+  document.getElementById('pos-qr-modal-total').textContent = fmtMoney(total);
+  document.getElementById('pos-qr-modal-img').src = buildPromptPayQrUrl(total);
+  document.getElementById('pos-qr-modal').classList.remove('hidden');
+  broadcastCustomerDisplay();
+}
+
+function closePosQrModal() {
+  const modal = document.getElementById('pos-qr-modal');
+  if (modal) modal.classList.add('hidden');
+}
+
+function openCustomerDisplay() {
+  if (customerDisplayWin && !customerDisplayWin.closed) {
+    customerDisplayWin.focus();
+    broadcastCustomerDisplay();
+    return;
+  }
+  customerDisplayWin = window.open('', 'coop8_customer_display', 'width=960,height=640');
+  if (!customerDisplayWin) {
+    showToast('เบราว์เซอร์บล็อกหน้าต่างใหม่ กรุณาอนุญาต Pop-up', true);
+    return;
+  }
+  const html = `<!DOCTYPE html>
+  <html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>จอฝั่งลูกค้า - สหกรณ์ชั้น 8</title>
+    <script src="https://cdn.tailwindcss.com"><\/script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&family=Prompt:wght@600;700&display=swap" rel="stylesheet" />
+    <style>body{font-family:'Noto Sans Thai',sans-serif;background:linear-gradient(135deg,#064e3b,#065f46,#022c22);min-height:100vh;}.font-heading{font-family:'Prompt',sans-serif;}</style>
+  </head>
+  <body class="p-6 text-slate-800 flex items-center justify-center">
+    <div class="w-full max-w-5xl bg-white/95 rounded-3xl shadow-2xl overflow-hidden grid grid-cols-1 md:grid-cols-5 min-h-[520px]">
+      <div class="md:col-span-3 p-6 flex flex-col justify-between border-b md:border-b-0 md:border-r border-slate-200">
+        <div>
+          <div class="flex items-center gap-3 pb-4 border-b border-slate-200">
+            <div class="w-11 h-11 rounded-2xl bg-emerald-700 text-white flex items-center justify-center text-2xl">🏦</div>
+            <div>
+              <h1 class="font-heading font-bold text-xl text-slate-800">สหกรณ์ชั้น 8</h1>
+              <p class="text-xs text-slate-500">รายการสินค้าของคุณ</p>
+            </div>
+          </div>
+          <div id="cust-items" class="divide-y divide-slate-200 mt-3 max-h-[320px] overflow-y-auto">
+            <div class="py-12 text-center text-slate-400 text-lg">ยินดีต้อนรับครับ กำลังรอรายการสินค้า...</div>
+          </div>
+        </div>
+        <div class="pt-4 border-t border-slate-200 flex items-end justify-between">
+          <span class="font-heading font-bold text-lg text-slate-600">ยอดรวมสุทธิ</span>
+          <span id="cust-total" class="font-heading font-bold text-4xl text-emerald-700">฿0.00</span>
+        </div>
+      </div>
+      <div class="md:col-span-2 p-6 bg-slate-50 flex flex-col items-center justify-center text-center">
+        <div id="cust-qr-wrap" class="hidden space-y-3">
+          <span class="inline-block px-3 py-1 rounded-full bg-sky-100 text-sky-800 text-xs font-heading font-semibold">📱 สแกนจ่ายพร้อมเพย์</span>
+          <img id="cust-qr-img" src="" class="w-60 h-60 mx-auto rounded-2xl border border-slate-200 bg-white p-2 shadow" />
+          <p class="text-xs text-slate-500">ยอดเงินถูกล็อกตามรายการอัตโนมัติ</p>
+        </div>
+        <div id="cust-wait-wrap" class="space-y-2 text-slate-500">
+          <div class="text-5xl">🛍️</div>
+          <p class="font-heading font-semibold text-lg text-slate-700">ขอบคุณที่อุดหนุนครับ</p>
+          <p class="text-xs">เมื่อเลือกชำระแบบโอน QR พร้อมเพย์จะแสดงที่นี่</p>
+        </div>
+      </div>
+    </div>
+    <script>
+      function renderCustomerScreen(data) {
+        if (!data) return;
+        const itemsEl = document.getElementById('cust-items');
+        const totalEl = document.getElementById('cust-total');
+        const qrWrap = document.getElementById('cust-qr-wrap');
+        const waitWrap = document.getElementById('cust-wait-wrap');
+        const qrImg = document.getElementById('cust-qr-img');
+        const cart = Array.isArray(data.cart) ? data.cart : [];
+        const fmt = (n) => '฿' + (Number(n)||0).toLocaleString('th-TH',{minimumFractionDigits:2,maximumFractionDigits:2});
+        totalEl.textContent = fmt(data.total || 0);
+        itemsEl.innerHTML = cart.length
+          ? cart.map(c => '<div class="py-3 flex justify-between items-center text-base"><div><div class="font-semibold text-slate-800">'+c.name+'</div><div class="text-xs text-slate-500">'+fmt(c.price)+' × '+c.qty+'</div></div><div class="font-heading font-bold text-emerald-700">'+fmt(c.price*c.qty)+'</div></div>').join('')
+          : '<div class="py-12 text-center text-slate-400 text-lg">ยินดีต้อนรับครับ กำลังรอรายการสินค้า...</div>';
+        if (data.paymentMethod === 'transfer' && (data.total || 0) > 0 && data.qrUrl) {
+          qrImg.src = data.qrUrl;
+          qrWrap.classList.remove('hidden');
+          waitWrap.classList.add('hidden');
+        } else {
+          qrWrap.classList.add('hidden');
+          waitWrap.classList.remove('hidden');
+        }
+      }
+      window.addEventListener('message', (e) => renderCustomerScreen(e.data));
+      if (typeof BroadcastChannel !== 'undefined') {
+        const ch = new BroadcastChannel('coop8_pos_display');
+        ch.onmessage = (e) => renderCustomerScreen(e.data);
+      }
+    <\/script>
+  </body>
+  </html>`;
+  customerDisplayWin.document.open();
+  customerDisplayWin.document.write(html);
+  customerDisplayWin.document.close();
+  setTimeout(broadcastCustomerDisplay, 250);
+}
 }
 
 function canEditDelete() {
@@ -1259,15 +1374,20 @@ function setPosPaymentMethod(method) {
   const cashBtn = document.getElementById('pos-pay-cash-btn');
   const trBtn = document.getElementById('pos-pay-transfer-btn');
   const cashSection = document.getElementById('pos-cash-section');
+  const transferSection = document.getElementById('pos-transfer-section');
   if (posPaymentMethod === 'cash') {
     if (cashBtn) cashBtn.className = 'py-2 rounded-xl text-xs font-heading font-semibold border-2 border-emerald-600 bg-emerald-50 text-emerald-800 transition';
     if (trBtn) trBtn.className = 'py-2 rounded-xl text-xs font-heading font-semibold border-2 border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition';
     if (cashSection) cashSection.classList.remove('hidden');
+    if (transferSection) transferSection.classList.add('hidden');
   } else {
     if (trBtn) trBtn.className = 'py-2 rounded-xl text-xs font-heading font-semibold border-2 border-sky-600 bg-sky-50 text-sky-800 transition';
     if (cashBtn) cashBtn.className = 'py-2 rounded-xl text-xs font-heading font-semibold border-2 border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition';
     if (cashSection) cashSection.classList.add('hidden');
+    if (transferSection) transferSection.classList.remove('hidden');
   }
+  broadcastCustomerDisplay();
+}
 }
 
 function renderPosDailySummary() {
@@ -1439,6 +1559,7 @@ function renderPosCart() {
   document.getElementById('pos-cart-count').textContent = `${totalQty} ชิ้น`;
   document.getElementById('pos-cart-total').textContent = fmtMoney(totalPrice);
   updatePosChange();
+  broadcastCustomerDisplay();
 }
 
 function updatePosChange() {

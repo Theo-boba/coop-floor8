@@ -2,6 +2,70 @@ const DEFAULT_SHEETS_URL = 'https://coop8-api.p02365.workers.dev';
 const INVITE_CODE = 'PPTN_22';
 const PROMPTPAY_ID = '0812345678'; // เปลี่ยนเป็นเบอร์พร้อมเพย์จริงของสหกรณ์ได้ที่นี่
 
+/**
+ * สร้างเสียง "ติ๊ด" สั้นๆ หลังสแกนบาร์โค้ดสำเร็จ (ไม่ต้องใช้ไฟล์ MP3)
+ */
+function playScanBeep() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1200, ctx.currentTime);
+    gain.gain.setValueAtTime(0.15, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.12);
+  } catch (err) {
+    console.warn('Audio beep unavailable:', err);
+  }
+}
+
+/**
+ * แสดงหน้าต่างยืนยันก่อนลบข้อมูล (Custom Modal แทนการใช้ window.confirm)
+ * คืนค่า Promise<boolean> (true = กดยืนยัน, false = ยกเลิก)
+ */
+function confirmActionModal(title, message) {
+  return new Promise((resolve) => {
+    let modal = document.getElementById('coop-confirm-modal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'coop-confirm-modal';
+      modal.className = 'hidden fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4';
+      modal.innerHTML = `
+        <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl space-y-4 text-center">
+          <div class="w-12 h-12 mx-auto rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center text-2xl">⚠️</div>
+          <h3 id="coop-confirm-title" class="font-heading font-bold text-lg text-slate-800">ยืนยันการทำรายการ</h3>
+          <p id="coop-confirm-msg" class="text-sm text-slate-600"></p>
+          <div class="grid grid-cols-2 gap-2 pt-2">
+            <button type="button" id="coop-confirm-cancel" class="py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-heading font-medium text-sm transition">ยกเลิก</button>
+            <button type="button" id="coop-confirm-ok" class="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-heading font-semibold text-sm shadow transition">ยืนยันลบ</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(modal);
+    }
+    document.getElementById('coop-confirm-title').textContent = title || 'ยืนยันการลบข้อมูล';
+    document.getElementById('coop-confirm-msg').textContent = message || 'ต้องการลบรายการนี้ใช่หรือไม่? (ไม่สามารถกู้คืนได้)';
+    modal.classList.remove('hidden');
+
+    const cleanup = (result) => {
+      modal.classList.add('hidden');
+      okBtn.onclick = null;
+      cancelBtn.onclick = null;
+      resolve(result);
+    };
+    const okBtn = document.getElementById('coop-confirm-ok');
+    const cancelBtn = document.getElementById('coop-confirm-cancel');
+    okBtn.onclick = () => cleanup(true);
+    cancelBtn.onclick = () => cleanup(false);
+  });
+}
+
 let sheetsUrl = localStorage.getItem('coop_sheets_url') || DEFAULT_SHEETS_URL;
 let currentUser = JSON.parse(localStorage.getItem('coop_user') || 'null');
 let transactions = JSON.parse(localStorage.getItem('coop_tx') || '[]');
@@ -352,9 +416,11 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
   const defaultAdmins = [
     { username: 'ธีโอ', password: '135797531', displayName: 'ธีโอ', role: 'ฝ่ายการเงินและบัญชี', isAdmin: true, isBanned: false },
     { username: 'ภูเขา', password: '135797531', displayName: 'ภูเขา', role: 'ฝ่ายการเงินและบัญชี', isAdmin: true, isBanned: false },
-    { username: 'แดเนียล', password: '135797531', displayName: 'แดเนียล', role: 'ฝ่ายการเงินและบัญชี', isAdmin: true, isBanned: false }
+    { username: 'แดเนียล', password: '135797531', displayName: 'แดเนียล', role: 'ฝ่ายการเงินและบัญชี', isAdmin: true, isBanned: false },
+    { username: 'พริษฐ์', password: '135797531', displayName: 'พริษฐ์', role: 'ฝ่ายการเงินและบัญชี', isAdmin: true, isBanned: false }
   ];
 
+  // ให้ข้อมูลจาก Google Sheets มีความสำคัญก่อนบัญชีเริ่มต้น
   const pool = [...users, ...defaultAdmins];
   const found = pool.find(u => String(u.username).trim().toLowerCase() === username && String(u.password) === password);
 
@@ -406,7 +472,7 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
     return;
   }
 
-  const defaultAdmins = ['ธีโอ', 'ภูเขา', 'แดเนียล'];
+  const defaultAdmins = ['ธีโอ', 'ภูเขา', 'แดเนียล', 'พริษฐ์'];
   const exists = defaultAdmins.includes(username) || users.some(u => String(u.username).trim().toLowerCase() === username);
   if (exists) {
     showToast('มีชื่อผู้ใช้นี้อยู่ในระบบแล้ว', true);
@@ -546,6 +612,14 @@ function cancelEditTx() {
 
 async function deleteTx(index) {
   if (!canEditDelete()) { showToast('เฉพาะ Admin เท่านั้นที่ลบรายการได้', true); return; }
+  const target = transactions[index];
+  if (!target) return;
+  const okConfirm = await confirmActionModal(
+    'ยืนยันลบประวัติรายการ',
+    `ต้องการลบ "${target.category || 'รายการ'}" ยอด ${fmtMoney(target.amount)} ใช่หรือไม่?`
+  );
+  if (!okConfirm) return;
+
   transactions.splice(index, 1);
   localStorage.setItem('coop_tx', JSON.stringify(transactions));
   renderAll();
@@ -726,6 +800,12 @@ async function deleteShare(index) {
   const tDate = String(target.date || '');
   const tMember = String(target.member || '').trim();
   const tAmount = Number(target.totalValue) || ((Number(target.shares) || 0) * (Number(target.pricePerShare) || 0));
+
+  const okConfirm = await confirmActionModal(
+    'ยืนยันลบประวัติการซื้อหุ้น',
+    `ต้องการลบหุ้นของ "${tMember}" (${target.shares} หุ้น / ${fmtMoney(tAmount)})${!isPending ? ' และรายรับค่าหุ้นที่ผูกกัน' : ''} ใช่หรือไม่?`
+  );
+  if (!okConfirm) return;
 
   shares.splice(index, 1);
   localStorage.setItem('coop_shares', JSON.stringify(shares));
@@ -1057,6 +1137,12 @@ async function deleteInv(index) {
   const tQty = Math.abs(Number(target.qty) || 0);
   const tDate = String(target.timestamp || '').slice(0, 10);
 
+  const okConfirm = await confirmActionModal(
+    'ยืนยันลบรายการคลังสินค้า',
+    `ต้องการลบ "${tName}" (${tCat} ${tQty} ชิ้น) ออกจากคลังสินค้าใช่หรือไม่?`
+  );
+  if (!okConfirm) return;
+
   inventory.splice(index, 1);
   localStorage.setItem('coop_inventory', JSON.stringify(inventory));
 
@@ -1130,6 +1216,12 @@ async function deleteUser(index) {
   if (!canEditDelete()) return;
   const u = users[index];
   if (!u) return;
+  const okConfirm = await confirmActionModal(
+    'ยืนยันลบบัญชีผู้ใช้',
+    `ต้องการลบบัญชีผู้ใช้ "${u.username}" ออกจากระบบใช่หรือไม่?`
+  );
+  if (!okConfirm) return;
+
   users.splice(index, 1);
   localStorage.setItem('coop_users', JSON.stringify(users));
   renderUsers();

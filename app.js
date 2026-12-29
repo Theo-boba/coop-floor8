@@ -1591,6 +1591,15 @@ function renderPosDailySummary() {
   if (tEl) tEl.textContent = fmtMoney(total);
   if (cEl) cEl.textContent = fmtMoney(cashTotal);
   if (trEl) trEl.textContent = fmtMoney(transferTotal);
+  const drawerTotalEl = document.getElementById('pos-daily-drawer-total');
+  if (drawerTotalEl) drawerTotalEl.textContent = fmtMoney(cashTotal + startCash);
+}
+
+function savePosStartingCash(val) {
+  const today = todayStr();
+  const num = Math.max(0, Number(val) || 0);
+  localStorage.setItem(`coop_starting_cash_${today}`, String(num));
+  renderPosDailySummary();
 }
 
 function getLatestInventoryMap() {

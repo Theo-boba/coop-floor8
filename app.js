@@ -417,7 +417,7 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
     { username: 'ธีโอ', password: '135797531', displayName: 'ธีโอ', role: 'ฝ่ายการเงินและบัญชี', isAdmin: true, isBanned: false },
     { username: 'ภูเขา', password: '135797531', displayName: 'ภูเขา', role: 'ฝ่ายการเงินและบัญชี', isAdmin: true, isBanned: false },
     { username: 'แดเนียล', password: '135797531', displayName: 'แดเนียล', role: 'ฝ่ายการเงินและบัญชี', isAdmin: true, isBanned: false },
-    { username: 'พริษฐ์', password: '135797531', displayName: 'พริษฐ์', role: 'ฝ่ายการเงินและบัญชี', isAdmin: true, isBanned: false }
+    { username: 'พริษฐ์', password: '135797531', displayName: 'พริษฐ์', role: 'ฝ่ายจัดซื้อและคลังสินค้า', isAdmin: true, isBanned: false }
   ];
 
   // ให้ข้อมูลจาก Google Sheets มีความสำคัญก่อนบัญชีเริ่มต้น

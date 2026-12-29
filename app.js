@@ -166,16 +166,11 @@ function openCustomerDisplay() {
     <div id="cust-main-card" class="w-full max-w-5xl bg-white/95 rounded-3xl shadow-2xl overflow-hidden grid grid-cols-1 md:grid-cols-5 min-h-[520px]">
       <div class="md:col-span-3 p-6 flex flex-col justify-between border-b md:border-b-0 md:border-r border-slate-200">
         <div>
-          <div class="flex items-center justify-between gap-3 pb-4 border-b border-slate-200">
-            <div class="flex items-center gap-3">
-              <div class="w-11 h-11 rounded-2xl bg-emerald-700 text-white flex items-center justify-center text-2xl">🏦</div>
-              <div>
-                <h1 class="font-heading font-bold text-xl text-slate-800">สหกรณ์ชั้น 8</h1>
-                <p class="text-xs text-slate-500">รายการสินค้าของคุณ</p>
-              </div>
-            </div>
-            <div id="cust-item-count" class="px-3.5 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-heading font-bold text-sm">
-              รวม 0 ชิ้น
+          <div class="flex items-center gap-3 pb-4 border-b border-slate-200">
+            <div class="w-11 h-11 rounded-2xl bg-emerald-700 text-white flex items-center justify-center text-2xl">🏦</div>
+            <div>
+              <h1 class="font-heading font-bold text-xl text-slate-800">สหกรณ์ชั้น 8</h1>
+              <p class="text-xs text-slate-500">รายการสินค้าของคุณ</p>
             </div>
           </div>
           <div id="cust-items" class="divide-y divide-slate-200 mt-3 max-h-[320px] overflow-y-auto">
@@ -289,13 +284,10 @@ function openCustomerDisplay() {
 
         const itemsEl = document.getElementById('cust-items');
         const totalEl = document.getElementById('cust-total');
-        const countEl = document.getElementById('cust-item-count');
         const qrWrap = document.getElementById('cust-qr-wrap');
         const waitWrap = document.getElementById('cust-wait-wrap');
         const qrImg = document.getElementById('cust-qr-img');
         const cart = Array.isArray(data.cart) ? data.cart : [];
-        const totalQty = cart.reduce((s, c) => s + (Number(c.qty) || 0), 0);
-        if (countEl) countEl.textContent = 'รวม ' + totalQty + ' ชิ้น';
         totalEl.textContent = fmt(data.total || 0);
         itemsEl.innerHTML = cart.length
           ? cart.map(c => '<div class="py-3 flex justify-between items-center text-base"><div><div class="font-semibold text-slate-800">'+c.name+'</div><div class="text-xs text-slate-500">'+fmt(c.price)+' × '+c.qty+'</div></div><div class="font-heading font-bold text-emerald-700">'+fmt(c.price*c.qty)+'</div></div>').join('')
@@ -1422,14 +1414,8 @@ function renderShares() {
   const isAdmin = canEditDelete();
   const tbody = document.getElementById('share-history-tbody');
   if (tbody) {
-    const sq = (document.getElementById('share-history-search')?.value || '').trim().toLowerCase();
-    const filteredShares = shares
-      .map((s, i) => ({ s, i }))
-      .filter(({ s }) => !sq || `${s.date || ''} ${s.member || ''} ${s.note || ''}`.toLowerCase().includes(sq))
-      .reverse();
-
-    tbody.innerHTML = filteredShares.length
-      ? filteredShares.map(({ s, i }) => {
+    tbody.innerHTML = shares.length
+      ? [...shares].map((s, i) => ({ s, i })).reverse().map(({ s, i }) => {
         const pending = isSharePending(s);
         const cleanNote = String(s.note || '').replace(/\[รออนุมัติ\]\s*/g, '').trim();
         const statusBadge = pending
@@ -1452,7 +1438,7 @@ function renderShares() {
           </td>
         </tr>`;
       }).join('')
-      : '<tr><td colspan="7" class="p-4 text-center text-slate-400">ไม่พบประวัติการซื้อหุ้น</td></tr>';
+      : '<tr><td colspan="7" class="p-4 text-center text-slate-400">ยังไม่มีประวัติการซื้อหุ้น</td></tr>';
   }
 }
 
@@ -1513,14 +1499,8 @@ function renderInventory() {
   const histBody = document.getElementById('inv-history-tbody');
   const isAdmin = canEditDelete();
   if (histBody) {
-    const hq = (document.getElementById('inv-history-search')?.value || '').trim().toLowerCase();
-    const filteredInv = inventory
-      .map((it, i) => ({ it, i }))
-      .filter(({ it }) => !hq || `${it.timestamp || ''} ${it.name || ''} ${it.category || ''} ${it.note || ''}`.toLowerCase().includes(hq))
-      .reverse();
-
-    histBody.innerHTML = filteredInv.length
-      ? filteredInv.map(({ it, i }) => `
+    histBody.innerHTML = inventory.length
+      ? [...inventory].map((it, i) => ({ it, i })).reverse().map(({ it, i }) => `
         <tr class="hover:bg-slate-50">
           <td class="p-3 text-xs text-slate-500">${it.timestamp || ''}</td>
           <td class="p-3 font-medium">${it.name || ''}</td>
@@ -1535,7 +1515,7 @@ function renderInventory() {
             ` : '<span class="text-xs text-slate-400">-</span>'}
           </td>
         </tr>`).join('')
-      : '<tr><td colspan="7" class="p-4 text-center text-slate-400">ไม่พบประวัติคลังสินค้า</td></tr>';
+      : '<tr><td colspan="7" class="p-4 text-center text-slate-400">ยังไม่มีประวัติคลังสินค้า</td></tr>';
   }
 }
 

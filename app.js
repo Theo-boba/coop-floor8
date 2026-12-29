@@ -91,6 +91,7 @@ let posLastCode = '';
 let posLastCount = 0;
 let posManualArmed = false;
 let posPaymentMethod = 'cash';
+let posHeldBills = JSON.parse(localStorage.getItem('coop_pos_held_bills') || '[]');
 let customerDisplayWin = null;
 const posBroadcast = (typeof BroadcastChannel !== 'undefined') ? new BroadcastChannel('coop8_pos_display') : null;
 
@@ -1603,14 +1604,95 @@ function renderPosDailySummary() {
       else cashTotal += amt;
     }
   });
+  const startingCash = Number(localStorage.getItem(`coop_starting_cash_${today}`) || 0);
+  const startInput = document.getElementById('pos-starting-cash');
+  if (startInput && document.activeElement !== startInput) {
+    startInput.value = startingCash > 0 ? startingCash : '';
+  }
   const bEl = document.getElementById('pos-daily-bills');
   const tEl = document.getElementById('pos-daily-total');
   const cEl = document.getElementById('pos-daily-cash');
   const trEl = document.getElementById('pos-daily-transfer');
+  const dEl = document.getElementById('pos-daily-drawer-total');
   if (bEl) bEl.textContent = `${bills} บิล`;
   if (tEl) tEl.textContent = fmtMoney(total);
   if (cEl) cEl.textContent = fmtMoney(cashTotal);
   if (trEl) trEl.textContent = fmtMoney(transferTotal);
+  if (dEl) dEl.textContent = fmtMoney(cashTotal + startingCash);
+}
+
+function savePosStartingCash(val) {
+  const today = todayStr();
+  const num = Math.max(0, Number(val) || 0);
+  localStorage.setItem(`coop_starting_cash_${today}`, String(num));
+  renderPosDailySummary();
+}
+
+function renderPosHeldBills() {
+  const wrap = document.getElementById('pos-held-bills-wrap');
+  const list = document.getElementById('pos-held-bills-list');
+  const count = document.getElementById('pos-held-count');
+  if (!wrap || !list) return;
+  if (count) count.textContent = posHeldBills.length;
+  if (posHeldBills.length === 0) {
+    wrap.classList.add('hidden');
+    list.innerHTML = '';
+    return;
+  }
+  wrap.classList.remove('hidden');
+  list.innerHTML = posHeldBills.map((b, i) => `
+    <div class="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-amber-200 text-xs">
+      <div class="min-w-0">
+        <div class="font-semibold text-slate-800 truncate">${b.label} (${b.totalQty} ชิ้น)</div>
+        <div class="text-emerald-700 font-medium">${fmtMoney(b.total)} • ${b.time}</div>
+      </div>
+      <div class="flex items-center gap-1 shrink-0">
+        <button type="button" onclick="resumePosBill(${i})" class="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-medium">เรียกกลับ</button>
+        <button type="button" onclick="deleteHeldPosBill(${i})" class="px-1.5 py-1 rounded bg-rose-100 hover:bg-rose-200 text-rose-700">✕</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function holdCurrentPosBill() {
+  if (posCart.length === 0) {
+    showToast('ยังไม่มีสินค้าในตะกร้าสำหรับพักบิล', true);
+    return;
+  }
+  const total = posCart.reduce((s, c) => s + (c.qty * c.price), 0);
+  const totalQty = posCart.reduce((s, c) => s + c.qty, 0);
+  const timeStr = new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+  posHeldBills.push({
+    label: `บิลที่ ${posHeldBills.length + 1}`,
+    time: timeStr,
+    cart: JSON.parse(JSON.stringify(posCart)),
+    total,
+    totalQty
+  });
+  localStorage.setItem('coop_pos_held_bills', JSON.stringify(posHeldBills));
+  clearPosCart();
+  renderPosHeldBills();
+  showToast('พักบิลไว้แล้ว สามารถคิดเงินลูกค้าคนถัดไปได้เลย');
+}
+
+function resumePosBill(index) {
+  const bill = posHeldBills[index];
+  if (!bill) return;
+  if (posCart.length > 0) {
+    holdCurrentPosBill();
+  }
+  posCart = JSON.parse(JSON.stringify(bill.cart));
+  posHeldBills.splice(index, 1);
+  localStorage.setItem('coop_pos_held_bills', JSON.stringify(posHeldBills));
+  renderPosCart();
+  renderPosHeldBills();
+  showToast(`เรียกบิลที่พักไว้กลับมาแล้ว`);
+}
+
+function deleteHeldPosBill(index) {
+  posHeldBills.splice(index, 1);
+  localStorage.setItem('coop_pos_held_bills', JSON.stringify(posHeldBills));
+  renderPosHeldBills();
 }
 
 function getLatestInventoryMap() {
@@ -1758,6 +1840,7 @@ function renderPosCart() {
   document.getElementById('pos-cart-count').textContent = `${totalQty} ชิ้น`;
   document.getElementById('pos-cart-total').textContent = fmtMoney(totalPrice);
   updatePosChange();
+  renderPosHeldBills();
   broadcastCustomerDisplay();
 }
 

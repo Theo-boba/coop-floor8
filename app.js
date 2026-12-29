@@ -76,6 +76,7 @@ let users = JSON.parse(localStorage.getItem('coop_users') || '[]');
 let marketingChart = null;
 let categoryChart = null;
 let shareChart = null;
+let topProductsChart = null;
 let html5QrCode = null;
 let isScannerRunning = false;
 let lastScannedCode = '';
@@ -100,6 +101,7 @@ function buildPromptPayQrUrl(amount) {
   if (!cleanId) return 'https://placehold.co/240x240/f1f5f9/334155?text=Set+PromptPay';
   return `https://promptpay.io/${cleanId}/${amt}.png`;
 }
+
 function broadcastCustomerDisplay(extra = {}) {
   const total = posCart.reduce((s, c) => s + (c.qty * c.price), 0);
   const payload = {
@@ -166,11 +168,16 @@ function openCustomerDisplay() {
     <div id="cust-main-card" class="w-full max-w-5xl bg-white/95 rounded-3xl shadow-2xl overflow-hidden grid grid-cols-1 md:grid-cols-5 min-h-[520px]">
       <div class="md:col-span-3 p-6 flex flex-col justify-between border-b md:border-b-0 md:border-r border-slate-200">
         <div>
-          <div class="flex items-center gap-3 pb-4 border-b border-slate-200">
-            <div class="w-11 h-11 rounded-2xl bg-emerald-700 text-white flex items-center justify-center text-2xl">🏦</div>
-            <div>
-              <h1 class="font-heading font-bold text-xl text-slate-800">สหกรณ์ชั้น 8</h1>
-              <p class="text-xs text-slate-500">รายการสินค้าของคุณ</p>
+          <div class="flex items-center justify-between gap-3 pb-4 border-b border-slate-200">
+            <div class="flex items-center gap-3">
+              <div class="w-11 h-11 rounded-2xl bg-emerald-700 text-white flex items-center justify-center text-2xl">🏦</div>
+              <div>
+                <h1 class="font-heading font-bold text-xl text-slate-800">สหกรณ์ชั้น 8</h1>
+                <p class="text-xs text-slate-500">รายการสินค้าของคุณ</p>
+              </div>
+            </div>
+            <div id="cust-item-count" class="px-3.5 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-heading font-bold text-sm">
+              รวม 0 ชิ้น
             </div>
           </div>
           <div id="cust-items" class="divide-y divide-slate-200 mt-3 max-h-[320px] overflow-y-auto">
@@ -284,10 +291,13 @@ function openCustomerDisplay() {
 
         const itemsEl = document.getElementById('cust-items');
         const totalEl = document.getElementById('cust-total');
+        const countEl = document.getElementById('cust-item-count');
         const qrWrap = document.getElementById('cust-qr-wrap');
         const waitWrap = document.getElementById('cust-wait-wrap');
         const qrImg = document.getElementById('cust-qr-img');
         const cart = Array.isArray(data.cart) ? data.cart : [];
+        const totalQty = cart.reduce((s, c) => s + (Number(c.qty) || 0), 0);
+        if (countEl) countEl.textContent = 'รวม ' + totalQty + ' ชิ้น';
         totalEl.textContent = fmt(data.total || 0);
         itemsEl.innerHTML = cart.length
           ? cart.map(c => '<div class="py-3 flex justify-between items-center text-base"><div><div class="font-semibold text-slate-800">'+c.name+'</div><div class="text-xs text-slate-500">'+fmt(c.price)+' × '+c.qty+'</div></div><div class="font-heading font-bold text-emerald-700">'+fmt(c.price*c.qty)+'</div></div>').join('')
@@ -352,7 +362,6 @@ async function sendToSheet(params) {
     const qs = new URLSearchParams(params).toString();
     const isWorker = sheetsUrl.includes('workers.dev');
     if (isWorker) {
-      // เรียกผ่าน Cloudflare Worker จะได้รับ CORS header และอ่านผลลัพธ์ JSON ได้จริง
       const res = await fetch(`${sheetsUrl}?${qs}`, { method: 'GET' });
       return res.ok;
     }
@@ -420,7 +429,6 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
     { username: 'พริษฐ์', password: '135797531', displayName: 'พริษฐ์', role: 'ฝ่ายจัดซื้อและคลังสินค้า', isAdmin: true, isBanned: false }
   ];
 
-  // ให้ข้อมูลจาก Google Sheets มีความสำคัญก่อนบัญชีเริ่มต้น
   const pool = [...users, ...defaultAdmins];
   const found = pool.find(u => String(u.username).trim().toLowerCase() === username && String(u.password) === password);
 
@@ -479,7 +487,6 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
     return;
   }
 
-  // บัญชีใหม่ต้องรอ Admin อนุมัติ (isBanned: true) โดยไม่กระทบผู้ใช้เดิม
   const newUser = { username, password, displayName: username, role, isAdmin: false, isBanned: true };
   users.push(newUser);
   localStorage.setItem('coop_users', JSON.stringify(users));
@@ -510,7 +517,6 @@ function enterApp() {
   document.getElementById('nav-users').classList.toggle('hidden', !isAdmin);
   document.getElementById('nav-sheets').classList.toggle('hidden', !isAdmin);
 
-  // ล็อกราคาต่อหุ้นสำหรับสมาชิกทั่วไป (Admin แก้ไขได้)
   const sharePriceEl = document.getElementById('share-price');
   if (sharePriceEl) {
     sharePriceEl.readOnly = !isAdmin;
@@ -730,7 +736,6 @@ document.getElementById('share-form').addEventListener('submit', async (e) => {
     const ok = await sendToSheet({ action: 'share_update', rowIndex: idx, ...item });
     if (ok) showToast('แก้ไขประวัติการซื้อหุ้นบน Google Sheets แล้ว');
   } else if (!isAdmin) {
-    // สมาชิกทั่วไป: ติดป้าย [รออนุมัติ] และเปิดหน้าต่างยืนยันก่อนส่งคำขอ
     item.note = `[รออนุมัติ] ${rawNote}`.trim();
     pendingShareRequest = item;
     document.getElementById('share-confirm-member').textContent = item.member;
@@ -739,7 +744,6 @@ document.getElementById('share-form').addEventListener('submit', async (e) => {
     document.getElementById('share-confirm-total').textContent = fmtMoney(item.totalValue);
     document.getElementById('share-confirm-modal').classList.remove('hidden');
   } else {
-    // Admin บันทึกและอนุมัติทันที
     shares.push(item);
     localStorage.setItem('coop_shares', JSON.stringify(shares));
 
@@ -810,7 +814,6 @@ async function deleteShare(index) {
   shares.splice(index, 1);
   localStorage.setItem('coop_shares', JSON.stringify(shares));
 
-  // ลบรายการรายรับ "ค่าหุ้น" ที่ตรงกันในหน้าประวัติหลัก (กรณีเป็นหุ้นที่อนุมัติแล้ว)
   let linkedTxIdx = -1;
   if (!isPending && tMember && tAmount > 0) {
     for (let i = transactions.length - 1; i >= 0; i--) {
@@ -988,6 +991,11 @@ function updateInvPrevQty(forcePrice = false) {
     if (forcePrice || !document.getElementById('inv-price').value || document.getElementById('inv-price').value === '0') {
       document.getElementById('inv-price').value = prev.price || 0;
     }
+    const typeEl = document.getElementById('inv-product-type');
+    const typeMatch = String(prev.note || '').match(/\[TYPE:([^\]]+)\]/);
+    if (typeEl && typeMatch && typeMatch[1]) {
+      typeEl.value = typeMatch[1].trim();
+    }
     calcInvProfit();
   } else {
     hint.textContent = 'สินค้าใหม่ (ยังไม่มียอดในระบบ)';
@@ -999,6 +1007,7 @@ document.getElementById('inv-form').addEventListener('submit', async (e) => {
   const barcode = (document.getElementById('inv-barcode')?.value || '').trim();
   const name = document.getElementById('inv-name').value.trim();
   const category = document.getElementById('inv-category').value;
+  const productType = (document.getElementById('inv-product-type')?.value || 'อาหาร/ขนม').trim();
   let qty = Math.abs(Number(document.getElementById('inv-qty').value) || 0);
   if (category.includes('(-)') || category.includes('เสียหาย')) {
     qty = -qty;
@@ -1013,9 +1022,12 @@ document.getElementById('inv-form').addEventListener('submit', async (e) => {
     localStorage.setItem('coop_barcode_map', JSON.stringify(barcodeMap));
   }
 
-  const finalNote = barcode && !note.includes(`[SKU:${barcode}]`)
-    ? `[SKU:${barcode}] ${note}`.trim()
-    : note;
+  // ลบแท็ก [TYPE:...] เดิมออกก่อน แล้วใส่แท็กประเภทใหม่เข้าไปเสมอ
+  const cleanNote = note.replace(/\[TYPE:[^\]]+\]\s*/g, '').trim();
+  const withSku = barcode && !cleanNote.includes(`[SKU:${barcode}]`)
+    ? `[SKU:${barcode}] ${cleanNote}`.trim()
+    : cleanNote;
+  const finalNote = `[TYPE:${productType}] ${withSku}`.trim();
 
   if (editingInvIndex !== null) {
     if (!canEditDelete()) { showToast('เฉพาะ Admin เท่านั้นที่แก้ไขรายการคลังสินค้าได้', true); return; }
@@ -1029,7 +1041,7 @@ document.getElementById('inv-form').addEventListener('submit', async (e) => {
     inventory[idx] = item;
     localStorage.setItem('coop_inventory', JSON.stringify(inventory));
     cancelEditInv();
-    renderInventory();
+    renderAll();
     const ok = await sendToSheet({ action: 'inv_update', rowIndex: idx, ...item });
     if (ok) showToast('แก้ไขรายการคลังสินค้าบน Google Sheets แล้ว');
     return;
@@ -1061,7 +1073,7 @@ document.getElementById('inv-form').addEventListener('submit', async (e) => {
       type: 'expense',
       category: 'ซื้อสินค้าเข้าร้าน',
       amount: Number(expenseAmount.toFixed(2)),
-      note: `คลังสินค้า: ${name} x${Math.abs(qty)}${note ? ' (' + note + ')' : ''}`
+      note: `คลังสินค้า: ${name} x${Math.abs(qty)}${cleanNote ? ' (' + cleanNote + ')' : ''}`
     };
     transactions.push(autoTx);
     localStorage.setItem('coop_tx', JSON.stringify(transactions));
@@ -1094,9 +1106,12 @@ function editInv(index) {
   if (!it) return;
   editingInvIndex = index;
   const skuMatch = String(it.note || '').match(/\[SKU:([^\]]+)\]/);
+  const typeMatch = String(it.note || '').match(/\[TYPE:([^\]]+)\]/);
   document.getElementById('inv-barcode').value = skuMatch ? skuMatch[1] : '';
   document.getElementById('inv-name').value = it.name || '';
   document.getElementById('inv-category').value = it.category || 'สินค้าเข้า (+)';
+  const typeEl = document.getElementById('inv-product-type');
+  if (typeEl) typeEl.value = (typeMatch && typeMatch[1]) ? typeMatch[1].trim() : 'อาหาร/ขนม';
   document.getElementById('inv-qty').value = Math.abs(Number(it.qty) || 0);
   document.getElementById('inv-qtyleft').value = it.qtyleft !== undefined ? it.qtyleft : '';
   document.getElementById('inv-cost').value = it.cost || 0;
@@ -1107,7 +1122,7 @@ function editInv(index) {
     totalCostEl.value = (absQ > 0 && (Number(it.cost) || 0) > 0) ? (absQ * Number(it.cost)).toFixed(2) : '';
   }
   calcInvProfit();
-  document.getElementById('inv-note').value = String(it.note || '').replace(/\[SKU:[^\]]+\]\s*/g, '').trim();
+  document.getElementById('inv-note').value = String(it.note || '').replace(/\[SKU:[^\]]+\]\s*/g, '').replace(/\[TYPE:[^\]]+\]\s*/g, '').trim();
   document.getElementById('inv-submit-btn').textContent = 'บันทึกการแก้ไขคลังสินค้า';
   document.getElementById('inv-cancel-edit-btn').classList.remove('hidden');
   document.getElementById('inv-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1146,7 +1161,6 @@ async function deleteInv(index) {
   inventory.splice(index, 1);
   localStorage.setItem('coop_inventory', JSON.stringify(inventory));
 
-  // ลบรายการรายจ่าย "ซื้อสินค้าเข้าร้าน" ที่ตรงกันในหน้าประวัติหลัก
   let linkedTxIdx = -1;
   if (tCat.includes('สินค้าเข้า') && tName && tQty > 0) {
     const matchTag = `คลังสินค้า: ${tName} x${tQty}`;
@@ -1345,6 +1359,119 @@ function renderDashboard() {
         </tr>`).join('')
       : '<tr><td colspan="5" class="p-4 text-center text-slate-400">ยังไม่มีรายการ</td></tr>';
   }
+
+  renderTopProductsChart();
+}
+
+/**
+ * ดึงอันดับสินค้ายอดนิยมจากประวัติการขายออก (-) ในคลังสินค้า
+ * คืนค่า Array ของ { name, type, sold } เรียงจากมากไปน้อย
+ */
+function getRankedProducts(filterType = 'all') {
+  const typeMap = {};
+  const soldMap = {};
+
+  inventory.forEach(it => {
+    const name = String(it.name || '').trim();
+    if (!name) return;
+
+    const typeMatch = String(it.note || '').match(/\[TYPE:([^\]]+)\]/);
+    if (typeMatch && typeMatch[1]) {
+      typeMap[name] = typeMatch[1].trim();
+    }
+
+    const cat = String(it.category || '');
+    const qty = Number(it.qty) || 0;
+    if (cat.includes('ขายออก') || (qty < 0 && String(it.note || '').includes('POS'))) {
+      soldMap[name] = (soldMap[name] || 0) + Math.abs(qty);
+    }
+  });
+
+  let list = Object.keys(soldMap).map(name => ({
+    name,
+    type: typeMap[name] || 'ไม่ระบุ',
+    sold: soldMap[name]
+  }));
+
+  if (filterType && filterType !== 'all') {
+    list = list.filter(p => p.type === filterType);
+  }
+
+  list.sort((a, b) => b.sold - a.sold);
+  return list;
+}
+
+/**
+ * วาดกราฟแท่งแนวนอน "สินค้ายอดนิยม" 10 อันดับแรกบนหน้าแดชบอร์ด
+ */
+function renderTopProductsChart() {
+  const ctx = document.getElementById('topProductsChart');
+  if (!ctx) return;
+
+  const filterType = document.getElementById('top-products-filter')?.value || 'all';
+  const top10 = getRankedProducts(filterType).slice(0, 10);
+
+  if (topProductsChart) topProductsChart.destroy();
+  topProductsChart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: top10.length ? top10.map(p => p.name) : ['ยังไม่มีข้อมูลการขาย'],
+      datasets: [{
+        label: 'จำนวนที่ขายได้ (ชิ้น)',
+        data: top10.length ? top10.map(p => p.sold) : [0],
+        backgroundColor: '#059669',
+        borderRadius: 6
+      }]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false }
+      },
+      scales: {
+        x: {
+          beginAtZero: true,
+          ticks: { precision: 0 }
+        }
+      }
+    }
+  });
+}
+
+function openAllTopProductsModal() {
+  const modal = document.getElementById('top-products-modal');
+  const mainFilter = document.getElementById('top-products-filter')?.value || 'all';
+  const modalFilter = document.getElementById('top-products-modal-filter');
+  if (modalFilter) modalFilter.value = mainFilter;
+  renderAllTopProductsTable();
+  if (modal) modal.classList.remove('hidden');
+}
+
+function closeAllTopProductsModal() {
+  const modal = document.getElementById('top-products-modal');
+  if (modal) modal.classList.add('hidden');
+}
+
+function renderAllTopProductsTable() {
+  const tbody = document.getElementById('top-products-modal-tbody');
+  if (!tbody) return;
+
+  const filterType = document.getElementById('top-products-modal-filter')?.value || 'all';
+  const list = getRankedProducts(filterType);
+
+  tbody.innerHTML = list.length
+    ? list.map((p, idx) => `
+      <tr class="hover:bg-slate-50">
+        <td class="p-3 text-center font-heading font-bold text-slate-700">${idx + 1}</td>
+        <td class="p-3 font-medium text-slate-800">${p.name}</td>
+        <td class="p-3">
+          <span class="px-2 py-0.5 rounded-full text-xs ${p.type === 'เครื่องเขียน' ? 'bg-sky-50 text-sky-700 border border-sky-200' : p.type === 'อาหาร/ขนม' ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-slate-100 text-slate-600'}">${p.type}</span>
+        </td>
+        <td class="p-3 text-right font-heading font-bold text-emerald-700">${p.sold.toLocaleString()}</td>
+      </tr>`).join('')
+    : '<tr><td colspan="4" class="p-6 text-center text-slate-400">ยังไม่มีข้อมูลการขายในหมวดนี้</td></tr>';
 }
 
 function renderHistory() {
@@ -1380,7 +1507,6 @@ function renderShares() {
   let totalQty = 0, totalVal = 0;
   const byMember = {};
   shares.forEach(s => {
-    // นับเฉพาะหุ้นที่อนุมัติแล้วเข้า KPI และกราฟสัดส่วน
     if (isSharePending(s)) return;
     const q = Number(s.shares) || 0;
     const v = Number(s.totalValue) || q * (Number(s.pricePerShare) || 0);
@@ -1414,8 +1540,14 @@ function renderShares() {
   const isAdmin = canEditDelete();
   const tbody = document.getElementById('share-history-tbody');
   if (tbody) {
-    tbody.innerHTML = shares.length
-      ? [...shares].map((s, i) => ({ s, i })).reverse().map(({ s, i }) => {
+    const sq = (document.getElementById('share-history-search')?.value || '').trim().toLowerCase();
+    const filteredShares = shares
+      .map((s, i) => ({ s, i }))
+      .filter(({ s }) => !sq || `${s.date || ''} ${s.member || ''} ${s.note || ''}`.toLowerCase().includes(sq))
+      .reverse();
+
+    tbody.innerHTML = filteredShares.length
+      ? filteredShares.map(({ s, i }) => {
         const pending = isSharePending(s);
         const cleanNote = String(s.note || '').replace(/\[รออนุมัติ\]\s*/g, '').trim();
         const statusBadge = pending
@@ -1438,7 +1570,7 @@ function renderShares() {
           </td>
         </tr>`;
       }).join('')
-      : '<tr><td colspan="7" class="p-4 text-center text-slate-400">ยังไม่มีประวัติการซื้อหุ้น</td></tr>';
+      : '<tr><td colspan="7" class="p-4 text-center text-slate-400">ไม่พบประวัติการซื้อหุ้น</td></tr>';
   }
 }
 
@@ -1499,11 +1631,22 @@ function renderInventory() {
   const histBody = document.getElementById('inv-history-tbody');
   const isAdmin = canEditDelete();
   if (histBody) {
-    histBody.innerHTML = inventory.length
-      ? [...inventory].map((it, i) => ({ it, i })).reverse().map(({ it, i }) => `
+    const hq = (document.getElementById('inv-history-search')?.value || '').trim().toLowerCase();
+    const filteredInv = inventory
+      .map((it, i) => ({ it, i }))
+      .filter(({ it }) => !hq || `${it.timestamp || ''} ${it.name || ''} ${it.category || ''} ${it.note || ''}`.toLowerCase().includes(hq))
+      .reverse();
+
+    histBody.innerHTML = filteredInv.length
+      ? filteredInv.map(({ it, i }) => {
+        const typeMatch = String(it.note || '').match(/\[TYPE:([^\]]+)\]/);
+        const typeBadge = typeMatch && typeMatch[1]
+          ? `<span class="ml-1.5 px-2 py-0.5 rounded-full text-[11px] ${typeMatch[1].trim() === 'เครื่องเขียน' ? 'bg-sky-50 text-sky-700 border border-sky-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}">${typeMatch[1].trim()}</span>`
+          : '';
+        return `
         <tr class="hover:bg-slate-50">
           <td class="p-3 text-xs text-slate-500">${it.timestamp || ''}</td>
-          <td class="p-3 font-medium">${it.name || ''}</td>
+          <td class="p-3 font-medium">${it.name || ''}${typeBadge}</td>
           <td class="p-3">${it.category || ''}</td>
           <td class="p-3 text-right font-semibold ${(Number(it.qty) || 0) >= 0 ? 'text-emerald-700' : 'text-rose-600'}">${(Number(it.qty) || 0) >= 0 ? '+' : ''}${it.qty}</td>
           <td class="p-3 text-right">${it.qtyleft}</td>
@@ -1514,8 +1657,9 @@ function renderInventory() {
               <button onclick="deleteInv(${i})" class="px-2 py-1 rounded-lg bg-rose-100 text-rose-700 hover:bg-rose-200 text-xs">ลบ</button>
             ` : '<span class="text-xs text-slate-400">-</span>'}
           </td>
-        </tr>`).join('')
-      : '<tr><td colspan="7" class="p-4 text-center text-slate-400">ยังไม่มีประวัติคลังสินค้า</td></tr>';
+        </tr>`;
+      }).join('')
+      : '<tr><td colspan="7" class="p-4 text-center text-slate-400">ไม่พบประวัติคลังสินค้า</td></tr>';
   }
 }
 

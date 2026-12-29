@@ -281,31 +281,13 @@
               <p id="pos-daily-transfer" class="text-xl font-heading font-bold text-sky-700 mt-0.5">฿0.00</p>
             </div>
           </div>
-          <!-- ช่องกรอกเงินทอนตั้งต้นตอนเช้า -->
-          <div class="mt-3 pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center gap-2 flex-wrap">
-              <label for="pos-starting-cash" class="text-xs sm:text-sm font-medium text-slate-700">🪙 เงินทอนตั้งต้นตอนเช้า (บาท):</label>
-              <input type="number" step="0.01" min="0" id="pos-starting-cash" oninput="savePosStartingCash(this.value)" placeholder="0.00" class="w-28 px-3 py-1.5 rounded-xl border border-amber-300 bg-amber-50/40 text-sm font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-amber-500" />
-            </div>
-            <div class="text-xs sm:text-sm text-slate-700">
-              รวมเงินสดที่ต้องมีในลิ้นชัก: <span id="pos-daily-drawer-total" class="font-heading font-bold text-emerald-700 text-base">฿0.00</span>
-            </div>
-          </div>
         </div>
           <!-- ขวา: ตะกร้าสินค้า & คิดเงิน -->
           <div class="glass-card rounded-2xl p-6 flex flex-col justify-between space-y-4">
             <div class="space-y-3">
               <div class="flex items-center justify-between gap-2">
                 <h3 class="font-heading font-bold text-lg text-slate-800">ตะกร้าสินค้า</h3>
-                <div class="flex items-center gap-2">
-                  <button type="button" onclick="holdCurrentPosBill()" class="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-800 text-xs font-medium transition">⏸️ พักบิล</button>
-                  <button type="button" onclick="clearPosCart()" class="text-xs text-rose-600 hover:underline">ล้างตะกร้า</button>
-                </div>
-              </div>
-              <!-- รายการบิลที่พักไว้ (แสดงเมื่อมีบิลพัก) -->
-              <div id="pos-held-bills-wrap" class="hidden p-2.5 rounded-xl bg-amber-50 border border-amber-200 space-y-2">
-                <div class="text-xs font-heading font-semibold text-amber-800">บิลที่พักไว้ (<span id="pos-held-count">0</span>)</div>
-                <div id="pos-held-bills-list" class="flex flex-col gap-1.5 max-h-28 overflow-y-auto"></div>
+                <button type="button" onclick="clearPosCart()" class="text-xs text-rose-600 hover:underline">ล้างตะกร้า</button>
               </div>
               <div id="pos-cart-list" class="divide-y divide-slate-200 max-h-64 overflow-y-auto"></div>
             </div>

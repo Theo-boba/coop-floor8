@@ -1014,20 +1014,11 @@ document.getElementById('inv-form').addEventListener('submit', async (e) => {
   }
   const qtyleftInput = document.getElementById('inv-qtyleft').value;
   const cost = Number(document.getElementById('inv-cost').value) || 0;
-  const price = Number(document.getElementById('inv-price').value) || 0;
-  const note = document.getElementById('inv-note').value.trim();
-
-  if (barcode && name) {
-    barcodeMap[barcode] = name;
-    localStorage.setItem('coop_barcode_map', JSON.stringify(barcodeMap));
-  }
-
-  // ลบแท็ก [TYPE:...] เดิมออกก่อน แล้วใส่แท็กประเภทใหม่เข้าไปเสมอ
-  const cleanNote = note.replace(/\[TYPE:[^\]]+\]\s*/g, '').trim();
-  const withSku = barcode && !cleanNote.includes(`[SKU:${barcode}]`)
-    ? `[SKU:${barcode}] ${cleanNote}`.trim()
-    : cleanNote;
-  const finalNote = `[TYPE:${productType}] ${withSku}`.trim();
+  // ล้างแท็ก [TYPE:...] และ [SKU:...] ออกจาก note เพื่อให้ช่อง note เก็บเฉพาะหมายเหตุจริงๆ
+  const cleanNote = note
+    .replace(/\[TYPE:[^\]]+\]\s*/g, '')
+    .replace(/\[SKU:[^\]]+\]\s*/g, '')
+    .trim();
 
   if (editingInvIndex !== null) {
     if (!canEditDelete()) { showToast('เฉพาะ Admin เท่านั้นที่แก้ไขรายการคลังสินค้าได้', true); return; }
@@ -1036,14 +1027,17 @@ document.getElementById('inv-form').addEventListener('submit', async (e) => {
     const qtyleft = qtyleftInput !== '' ? Number(qtyleftInput) : (Number(oldItem.qtyleft) || 0);
     const item = {
       timestamp: oldItem.timestamp || new Date().toISOString().replace('T', ' ').slice(0, 19),
-      name, category, qty, qtyleft, cost, price, note: finalNote
+      name, category, qty, qtyleft, cost, price,
+      note: cleanNote,
+      barcode,
+      product_type: productType
     };
     inventory[idx] = item;
     localStorage.setItem('coop_inventory', JSON.stringify(inventory));
     cancelEditInv();
     renderAll();
     const ok = await sendToSheet({ action: 'inv_update', rowIndex: idx, ...item });
-    if (ok) showToast('แก้ไขรายการคลังสินค้าบน Google Sheets แล้ว');
+    if (ok) showToast('แก้ไขรายการคลังสินค้าแล้ว');
     return;
   }
 
@@ -1061,7 +1055,12 @@ document.getElementById('inv-form').addEventListener('submit', async (e) => {
   const totalCostVal = Number(document.getElementById('inv-total-cost')?.value) || 0;
   const expenseAmount = totalCostVal > 0 ? totalCostVal : (Math.abs(qty) * cost);
 
-  const item = { timestamp: now, name, category, qty, qtyleft, cost, price, note: finalNote };
+  const item = {
+    timestamp: now, name, category, qty, qtyleft, cost, price,
+    note: cleanNote,
+    barcode,
+    product_type: productType
+  };
   inventory.push(item);
   localStorage.setItem('coop_inventory', JSON.stringify(inventory));
 
@@ -1073,7 +1072,8 @@ document.getElementById('inv-form').addEventListener('submit', async (e) => {
       type: 'expense',
       category: 'ซื้อสินค้าเข้าร้าน',
       amount: Number(expenseAmount.toFixed(2)),
-      note: `คลังสินค้า: ${name} x${Math.abs(qty)}${cleanNote ? ' (' + cleanNote + ')' : ''}`
+      note: `คลังสินค้า: ${name} x${Math.abs(qty)}${cleanNote ? ' (' + cleanNote + ')' : ''}`,
+      payment_method: 'cash'
     };
     transactions.push(autoTx);
     localStorage.setItem('coop_tx', JSON.stringify(transactions));

@@ -1,1941 +1,992 @@
-const DEFAULT_SHEETS_URL = 'https://coop8-api.p02365.workers.dev';
-const PROMPTPAY_ID = '0812345678'; // เปลี่ยนเป็นเบอร์พร้อมเพย์จริงของสหกรณ์ได้ที่นี่
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ระบบจัดการเงินสหกรณ์ชั้น 8</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#065f46" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="สหกรณ์ชั้น 8" />
+  <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/2830/2830284.png" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&family=Prompt:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body data-theme="emerald" class="antialiased">
 
-/**
- * สร้างเสียง "ติ๊ด" สั้นๆ หลังสแกนบาร์โค้ดสำเร็จ (ไม่ต้องใช้ไฟล์ MP3)
- */
-function playScanBeep() {
-  try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(1200, ctx.currentTime);
-    gain.gain.setValueAtTime(0.15, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.12);
-  } catch (err) {
-    console.warn('Audio beep unavailable:', err);
-  }
-}
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden max-w-sm px-4 py-3 rounded-xl shadow-xl text-white text-sm font-medium transition-all"></div>
 
-/**
- * แสดงหน้าต่างยืนยันก่อนลบข้อมูล (Custom Modal แทนการใช้ window.confirm)
- * คืนค่า Promise<boolean> (true = กดยืนยัน, false = ยกเลิก)
- */
-function confirmActionModal(title, message) {
-  return new Promise((resolve) => {
-    let modal = document.getElementById('coop-confirm-modal');
-    if (!modal) {
-      modal = document.createElement('div');
-      modal.id = 'coop-confirm-modal';
-      modal.className = 'hidden fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4';
-      modal.innerHTML = `
-        <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl space-y-4 text-center">
-          <div class="w-12 h-12 mx-auto rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center text-2xl">⚠️</div>
-          <h3 id="coop-confirm-title" class="font-heading font-bold text-lg text-slate-800">ยืนยันการทำรายการ</h3>
-          <p id="coop-confirm-msg" class="text-sm text-slate-600"></p>
-          <div class="grid grid-cols-2 gap-2 pt-2">
-            <button type="button" id="coop-confirm-cancel" class="py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-heading font-medium text-sm transition">ยกเลิก</button>
-            <button type="button" id="coop-confirm-ok" class="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-heading font-semibold text-sm shadow transition">ยืนยันลบ</button>
+  <!-- Modal ยืนยันการส่งคำขอซื้อหุ้น (รอ Admin อนุมัติ) -->
+  <div id="share-confirm-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl space-y-4">
+      <div class="text-center">
+        <div class="w-12 h-12 mx-auto mb-2 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center text-2xl">⏳</div>
+        <h3 class="font-heading font-bold text-lg text-slate-800">ยืนยันคำขอซื้อหุ้น</h3>
+        <p class="text-xs text-amber-700 font-medium mt-1">รายการนี้จะอยู่ในสถานะ <strong>รอ Admin อนุมัติ</strong></p>
+      </div>
+      <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-sm">
+        <div class="flex justify-between"><span class="text-slate-500">ผู้ถือหุ้น</span><span id="share-confirm-member" class="font-semibold text-slate-800">-</span></div>
+        <div class="flex justify-between"><span class="text-slate-500">จำนวนหุ้น</span><span id="share-confirm-qty" class="font-semibold text-slate-800">-</span></div>
+        <div class="flex justify-between"><span class="text-slate-500">ราคาต่อหุ้น</span><span id="share-confirm-price" class="font-semibold text-slate-800">-</span></div>
+        <div class="flex justify-between pt-2 border-t border-slate-200"><span class="font-semibold text-slate-700">ยอดรวม</span><span id="share-confirm-total" class="font-heading font-bold text-emerald-700">-</span></div>
+      </div>
+      <p class="text-[11px] text-slate-500 text-center">ยอดหุ้นและรายรับจะถูกบันทึกเข้าสู่ระบบหลังจาก Admin ตรวจสอบและกดอนุมัติแล้วเท่านั้น</p>
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button type="button" onclick="closeShareConfirmModal()" class="py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-heading font-medium text-sm transition">ยกเลิก</button>
+        <button type="button" onclick="confirmShareSubmit()" class="py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-heading font-semibold text-sm shadow transition">ยืนยันส่งคำขอ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal แสดง QR พร้อมเพย์ล็อกยอดเงิน (กรณีใช้ 1 จอ) -->
+  <div id="pos-qr-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl space-y-4 text-center">
+      <div>
+        <span class="inline-block px-3 py-1 rounded-full bg-sky-100 text-sky-800 text-xs font-heading font-semibold mb-2">📱 สแกนจ่ายด้วยพร้อมเพย์</span>
+        <h3 class="font-heading font-bold text-lg text-slate-800">สหกรณ์ชั้น 8</h3>
+        <p id="pos-qr-modal-total" class="text-3xl font-heading font-bold text-emerald-700 mt-1">฿0.00</p>
+      </div>
+      <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 inline-block mx-auto">
+        <img id="pos-qr-modal-img" src="" alt="PromptPay QR" class="w-56 h-56 mx-auto rounded-xl bg-white" onerror="this.src='https://placehold.co/240x240/f1f5f9/334155?text=QR+Error'" />
+      </div>
+      <p class="text-xs text-slate-500">ยอดเงินถูกล็อกอัตโนมัติ ลูกค้าสแกนแล้วกดยืนยันได้เลย</p>
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button type="button" onclick="closePosQrModal()" class="py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-heading font-medium text-sm transition">ปิดหน้าต่าง</button>
+        <button type="button" onclick="closePosQrModal();checkoutPos();" class="py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-heading font-semibold text-sm shadow transition">✅ รับเงินแล้ว</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal แสดงอันดับสินค้ายอดนิยมทั้งหมด -->
+  <div id="top-products-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl space-y-4 max-h-[85vh] flex flex-col">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 class="font-heading font-bold text-lg text-slate-800">🏆 อันดับสินค้ายอดนิยมทั้งหมด</h3>
+          <p class="text-xs text-slate-500">เรียงตามจำนวนชิ้นที่ขายได้มากที่สุด</p>
+        </div>
+        <select id="top-products-modal-filter" onchange="renderAllTopProductsTable()" class="px-3 py-1.5 rounded-xl text-sm font-medium bg-white text-slate-800 border border-slate-300 outline-none cursor-pointer">
+          <option value="all">ทุกประเภท</option>
+          <option value="เครื่องเขียน">เครื่องเขียน</option>
+          <option value="อาหาร/ขนม">อาหาร/ขนม</option>
+        </select>
+      </div>
+      <div class="overflow-y-auto flex-1 border border-slate-200 rounded-2xl">
+        <table class="w-full text-sm text-left border-collapse">
+          <thead class="sticky top-0 bg-slate-100 text-slate-600">
+            <tr>
+              <th class="p-3 w-16 text-center">อันดับ</th>
+              <th class="p-3">ชื่อสินค้า</th>
+              <th class="p-3">ประเภท</th>
+              <th class="p-3 text-right">ขายแล้ว (ชิ้น)</th>
+            </tr>
+          </thead>
+          <tbody id="top-products-modal-tbody" class="divide-y divide-slate-200"></tbody>
+        </table>
+      </div>
+      <div class="flex justify-end">
+        <button type="button" onclick="closeAllTopProductsModal()" class="px-5 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-heading font-medium text-sm transition">ปิดหน้าต่าง</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal พิมพ์ป้ายราคา & บาร์โค้ด -->
+  <div id="barcode-print-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+      <div class="text-center">
+        <h3 class="font-heading font-bold text-lg text-slate-800">🏷️ พิมพ์ป้ายราคา & บาร์โค้ด</h3>
+        <p class="text-xs text-slate-500">ตรวจสอบตัวอย่างป้ายก่อนสั่งพิมพ์</p>
+      </div>
+      <div class="p-4 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 text-center space-y-1">
+        <div id="bc-label-name" class="font-heading font-bold text-base text-slate-800">ชื่อสินค้า</div>
+        <div id="bc-label-price" class="font-heading font-bold text-2xl text-emerald-700">฿0.00</div>
+        <div class="flex justify-center pt-1">
+          <svg id="bc-label-svg"></svg>
+        </div>
+        <div class="text-[10px] text-slate-500">สหกรณ์ชั้น 8</div>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-700 mb-1">จำนวนป้ายที่ต้องการพิมพ์ (1–40 ป้าย)</label>
+        <input type="number" id="bc-print-qty" min="1" max="40" value="4" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-indigo-500" />
+      </div>
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button type="button" onclick="closeBarcodePrintModal()" class="py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-heading font-medium text-sm transition">ปิด</button>
+        <button type="button" onclick="printBarcodeLabels()" class="py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-heading font-semibold text-sm shadow transition">🖨️ สั่งพิมพ์ป้าย</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal ใบสั่งซื้อของเข้าอัตโนมัติ (Smart Restock List) -->
+  <div id="restock-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl space-y-4 max-h-[85vh] flex flex-col">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 class="font-heading font-bold text-lg text-slate-800">🛍️ ใบสั่งซื้อของเข้าอัตโนมัติ (Smart Restock List)</h3>
+          <p class="text-xs text-slate-500">ดึงเฉพาะสินค้าที่คงเหลือ ≤ 5 ชิ้น ปรับจำนวนที่ต้องการซื้อเพื่อคำนวณงบได้ทันที</p>
+        </div>
+        <span id="restock-count-badge" class="px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-heading font-semibold">0 รายการ</span>
+      </div>
+      <div class="overflow-y-auto flex-1 border border-slate-200 rounded-2xl">
+        <table class="w-full text-sm text-left border-collapse">
+          <thead class="sticky top-0 bg-slate-100 text-slate-600">
+            <tr>
+              <th class="p-3">ชื่อสินค้า</th>
+              <th class="p-3 text-right">คงเหลือ</th>
+              <th class="p-3 text-right">ทุน/ชิ้น</th>
+              <th class="p-3 text-center w-28">จำนวนที่จะซื้อ</th>
+              <th class="p-3 text-right">รวม (บาท)</th>
+            </tr>
+          </thead>
+          <tbody id="restock-tbody" class="divide-y divide-slate-200"></tbody>
+        </table>
+      </div>
+      <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 flex flex-wrap items-center justify-between gap-2">
+        <span class="font-heading font-semibold text-emerald-900 text-sm">💰 งบประมาณที่ต้องเตรียมโดยประมาณ</span>
+        <span id="restock-total-budget" class="text-2xl font-heading font-bold text-emerald-700">฿0.00</span>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
+        <button type="button" onclick="closeRestockModal()" class="py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-heading font-medium text-sm transition">ปิด</button>
+        <button type="button" onclick="copyRestockList()" class="col-span-1 sm:col-span-2 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-heading font-semibold text-sm shadow transition">📋 คัดลอกรายการส่งแชท</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== LOGIN SCREEN ==================== -->
+  <div id="login-screen" class="min-h-screen flex items-center justify-center p-4">
+    <div class="glass-card w-full max-w-md rounded-3xl p-8">
+      <div class="text-center mb-6">
+        <div class="w-16 h-16 mx-auto mb-3 rounded-2xl bg-gradient-to-br from-emerald-600 to-emerald-900 text-white flex items-center justify-center text-3xl shadow-lg">
+          🏦
+        </div>
+        <h1 class="text-2xl font-heading font-bold text-slate-800">สหกรณ์ชั้น 8</h1>
+        <p class="text-sm text-slate-500 mt-1">ระบบจัดการบัญชี หุ้น และข้อมูลการเงิน</p>
+      </div>
+
+      <div class="grid grid-cols-2 gap-1 p-1 mb-5 bg-slate-100 rounded-xl">
+        <button type="button" id="auth-tab-login" onclick="switchAuthTab('login')" class="py-2 rounded-lg text-sm font-heading font-medium bg-white text-emerald-800 shadow-sm transition">
+          เข้าสู่ระบบ
+        </button>
+        <button type="button" id="auth-tab-register" onclick="switchAuthTab('register')" class="py-2 rounded-lg text-sm font-heading font-medium text-slate-500 hover:text-slate-700 transition">
+          สร้างบัญชีใหม่
+        </button>
+      </div>
+
+      <form id="login-form" class="space-y-4">
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">ชื่อผู้ใช้ (Username)</label>
+          <input type="text" id="login-username" required placeholder="เช่น ธีโอ" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 outline-none" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">รหัสผ่าน</label>
+          <input type="password" id="login-password" required placeholder="กรอกรหัสผ่าน" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 outline-none" />
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-900 hover:from-emerald-600 hover:to-emerald-800 text-white font-heading font-semibold shadow-lg transition">
+          เข้าสู่ระบบ
+        </button>
+      </form>
+
+      <form id="register-form" class="hidden space-y-4">
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">รหัสเข้าร่วมสหกรณ์ (Invite Code)</label>
+          <input type="text" id="reg-invite" required placeholder="กรอกรหัสเชิญจากสหกรณ์" class="w-full px-4 py-2.5 rounded-xl border border-amber-300 bg-amber-50/40 focus:ring-2 focus:ring-amber-500 outline-none" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">ชื่อผู้ใช้ (Username)</label>
+          <input type="text" id="reg-username" required placeholder="ตั้งชื่อผู้ใช้ (ไม่ซ้ำกับคนอื่น)" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 outline-none" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">ฝ่าย / ตำแหน่ง (Role)</label>
+          <select id="reg-role" required class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 outline-none">
+            <option value="ฝ่ายการเงินและบัญชี">ฝ่ายการเงินและบัญชี</option>
+            <option value="ฝ่ายการตลาด">ฝ่ายการตลาด</option>
+            <option value="ฝ่ายจัดซื้อและคลังสินค้า">ฝ่ายจัดซื้อและคลังสินค้า</option>
+            <option value="ฝ่ายขายและบริการ">ฝ่ายขายและบริการ</option>
+            <option value="สมาชิกทั่วไป">สมาชิกทั่วไป</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">รหัสผ่าน</label>
+          <input type="password" id="reg-password" required placeholder="ตั้งรหัสผ่าน" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 outline-none" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-slate-700 mb-1">ยืนยันรหัสผ่าน</label>
+          <input type="password" id="reg-confirm" required placeholder="กรอกรหัสผ่านอีกครั้ง" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 outline-none" />
+        </div>
+        <p class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+          * หลังสมัครแล้ว บัญชีจะอยู่ในสถานะ <strong>รออนุมัติ</strong> จนกว่า Admin จะกดอนุมัติให้ใช้งาน
+        </p>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-900 hover:from-emerald-600 hover:to-emerald-800 text-white font-heading font-semibold shadow-lg transition">
+          ส่งคำขอสร้างบัญชีใหม่
+        </button>
+      </form>
+
+      <div class="mt-5 pt-4 border-t border-slate-200 text-center text-xs text-slate-500">
+        ซิงค์ข้อมูลอัตโนมัติกับ Cloudflare D1
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MAIN APP SCREEN ==================== -->
+  <div id="app-screen" class="hidden min-h-screen flex flex-col">
+    <header class="top-nav sticky top-0 z-30 text-white">
+      <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center text-xl">🏦</div>
+          <div>
+            <h1 class="nav-text font-heading font-bold text-lg leading-tight">ระบบจัดการเงินสหกรณ์ชั้น 8</h1>
+            <p class="nav-subtext text-xs text-white/80" id="user-badge">กำลังโหลด...</p>
           </div>
         </div>
-      `;
-      document.body.appendChild(modal);
-    }
-    document.getElementById('coop-confirm-title').textContent = title || 'ยืนยันการลบข้อมูล';
-    document.getElementById('coop-confirm-msg').textContent = message || 'ต้องการลบรายการนี้ใช่หรือไม่? (ไม่สามารถกู้คืนได้)';
-    modal.classList.remove('hidden');
 
-    const cleanup = (result) => {
-      modal.classList.add('hidden');
-      okBtn.onclick = null;
-      cancelBtn.onclick = null;
-      resolve(result);
-    };
-    const okBtn = document.getElementById('coop-confirm-ok');
-    const cancelBtn = document.getElementById('coop-confirm-cancel');
-    okBtn.onclick = () => cleanup(true);
-    cancelBtn.onclick = () => cleanup(false);
-  });
-}
+        <div class="flex items-center gap-2 flex-wrap">
+          <select id="theme-switcher" onchange="setTheme(this.value)" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white/95 text-slate-800 border border-slate-200 outline-none cursor-pointer">
+            <option value="emerald">ธีม 1: เขียวมรกตเข้ม</option>
+            <option value="navy">ธีม 2: น้ำเงินพรีเมียม</option>
+            <option value="indigo">ธีม 3: ม่วงโมเดิร์น</option>
+            <option value="sunset">ธีม 4: ส้มทองอบอุ่น</option>
+            <option value="slate">ธีม 5: มินิมอลขาวคลีน</option>
+          </select>
 
-let sheetsUrl = localStorage.getItem('coop_sheets_url') || DEFAULT_SHEETS_URL;
-let currentUser = JSON.parse(localStorage.getItem('coop_user') || 'null');
-let transactions = JSON.parse(localStorage.getItem('coop_tx') || '[]');
-let shares = JSON.parse(localStorage.getItem('coop_shares') || '[]');
-let inventory = JSON.parse(localStorage.getItem('coop_inventory') || '[]');
-let inventoryLots = JSON.parse(localStorage.getItem('coop_inventory_lots') || '[]');
-let auditLogs = JSON.parse(localStorage.getItem('coop_audit_logs') || '[]');
-let users = JSON.parse(localStorage.getItem('coop_users') || '[]');
+          <button onclick="syncFromSheets(true)" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-white/20 hover:bg-white/30 transition">
+            🔄 ซิงค์ข้อมูล
+          </button>
+          <button onclick="logout()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-rose-500 hover:bg-rose-600 text-white transition">
+            ออกจากระบบ
+          </button>
+        </div>
+      </div>
 
-let marketingChart = null;
-let categoryChart = null;
-let shareChart = null;
-let topProductsChart = null;
-let html5QrCode = null;
-let isScannerRunning = false;
-let lastScannedCode = '';
-let lastScannedCount = 0;
-let barcodeMap = JSON.parse(localStorage.getItem('coop_barcode_map') || '{}');
-let editingTxIndex = null;
-let editingShareIndex = null;
-let editingInvIndex = null;
-let posCart = [];
-let posHeldBills = JSON.parse(localStorage.getItem('coop_pos_held_bills') || '[]');
-let posStartingCash = Number(localStorage.getItem('coop_pos_starting_cash_' + todayStr()) || 0);
-let posQrCode = null;
-let isPosScannerRunning = false;
-let posLastCode = '';
-let posLastCount = 0;
-let posManualArmed = false;
-let posPaymentMethod = 'cash';
-let customerDisplayWin = null;
-const posBroadcast = (typeof BroadcastChannel !== 'undefined') ? new BroadcastChannel('coop8_pos_display') : null;
+      <div class="max-w-7xl mx-auto px-4 pb-3 flex gap-2 overflow-x-auto">
+        <button data-tab="dashboard" onclick="switchTab('dashboard')" class="tab-btn active px-4 py-2 rounded-xl text-sm font-medium bg-white/15 hover:bg-white/25 whitespace-nowrap">📊 แดชบอร์ด</button>
+        <button data-tab="pos" onclick="switchTab('pos')" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-white/15 hover:bg-white/25 whitespace-nowrap">🛒 หน้าร้าน (POS)</button>
+        <button data-tab="add" onclick="switchTab('add')" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-white/15 hover:bg-white/25 whitespace-nowrap">➕ บันทึกรายการ</button>
+        <button data-tab="history" onclick="switchTab('history')" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-white/15 hover:bg-white/25 whitespace-nowrap">📜 ประวัติรายการ</button>
+        <button data-tab="shares" onclick="switchTab('shares')" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-white/15 hover:bg-white/25 whitespace-nowrap">📈 หุ้นสหกรณ์</button>
+        <button data-tab="inventory" onclick="switchTab('inventory')" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-white/15 hover:bg-white/25 whitespace-nowrap">📦 คลังสินค้า</button>
+        <button data-tab="users" id="nav-users" onclick="switchTab('users')" class="tab-btn hidden px-4 py-2 rounded-xl text-sm font-medium bg-white/15 hover:bg-white/25 whitespace-nowrap">👥 จัดการผู้ใช้</button>
+        <button data-tab="audit" id="nav-audit" onclick="switchTab('audit')" class="tab-btn hidden px-4 py-2 rounded-xl text-sm font-medium bg-white/15 hover:bg-white/25 whitespace-nowrap">🔍 Audit Log</button>
+        <button data-tab="sheets" id="nav-sheets" onclick="switchTab('sheets')" class="tab-btn hidden px-4 py-2 rounded-xl text-sm font-medium bg-white/15 hover:bg-white/25 whitespace-nowrap">🔗 ตั้งค่า API</button>
+      </div>
+    </header>
 
-function buildPromptPayQrUrl(amount) {
-  const cleanId = String(PROMPTPAY_ID || '').replace(/\D/g, '');
-  const amt = (Number(amount) || 0).toFixed(2);
-  if (!cleanId) return 'https://placehold.co/240x240/f1f5f9/334155?text=Set+PromptPay';
-  return `https://promptpay.io/${cleanId}/${amt}.png`;
-}
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-6 space-y-6">
 
-function broadcastCustomerDisplay(extra = {}) {
-  const total = posCart.reduce((s, c) => s + (c.qty * c.price), 0);
-  const payload = {
-    cart: posCart,
-    total,
-    paymentMethod: posPaymentMethod,
-    qrUrl: buildPromptPayQrUrl(total),
-    updatedAt: Date.now(),
-    ...extra
-  };
-  if (posBroadcast) {
-    try { posBroadcast.postMessage(payload); } catch (err) { console.error(err); }
-  }
-  if (customerDisplayWin && !customerDisplayWin.closed) {
-    try { customerDisplayWin.postMessage(payload, '*'); } catch (err) { console.error(err); }
-  }
-}
+      <!-- ==================== TAB: DASHBOARD ==================== -->
+      <section id="tab-dashboard" class="space-y-6">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="glass-card rounded-2xl p-5 border-l-4 border-emerald-500">
+            <p class="text-sm text-slate-500 font-medium">รายได้รวม</p>
+            <p id="kpi-income" class="text-2xl font-heading font-bold text-emerald-700 mt-1">฿0.00</p>
+          </div>
+          <div class="glass-card rounded-2xl p-5 border-l-4 border-rose-500">
+            <p class="text-sm text-slate-500 font-medium">รายจ่ายรวม</p>
+            <p id="kpi-expense" class="text-2xl font-heading font-bold text-rose-600 mt-1">฿0.00</p>
+          </div>
+          <div class="glass-card rounded-2xl p-5 border-l-4 border-sky-500">
+            <p class="text-sm text-slate-500 font-medium">กำไร / คงเหลือสุทธิ</p>
+            <p id="kpi-balance" class="text-2xl font-heading font-bold text-sky-700 mt-1">฿0.00</p>
+            <p id="kpi-margin" class="text-xs font-medium text-slate-500 mt-1">อัตรากำไร 0.0%</p>
+          </div>
+        </div>
 
-function openPosQrModal() {
-  const total = posCart.reduce((s, c) => s + (c.qty * c.price), 0);
-  if (total <= 0) {
-    showToast('กรุณาเพิ่มสินค้าลงตะกร้าก่อนแสดง QR', true);
-    return;
-  }
-  document.getElementById('pos-qr-modal-total').textContent = fmtMoney(total);
-  document.getElementById('pos-qr-modal-img').src = buildPromptPayQrUrl(total);
-  document.getElementById('pos-qr-modal').classList.remove('hidden');
-  broadcastCustomerDisplay();
-}
+        <div class="glass-card rounded-2xl p-6">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 class="font-heading font-bold text-lg text-slate-800">กราฟเส้นแนวโน้มการเงิน (สำหรับฝ่ายการตลาด)</h2>
+              <p class="text-xs text-slate-500">เปรียบเทียบรายรับและรายจ่ายตามวันที่</p>
+            </div>
+            <select id="dashboard-date-filter" onchange="renderDashboard()" class="px-3 py-2 rounded-xl text-sm font-medium bg-white text-slate-800 border border-slate-300 outline-none shadow-sm cursor-pointer">
+              <option value="all">ทั้งหมด</option>
+              <option value="today">วันนี้ (รายวัน)</option>
+              <option value="week">สัปดาห์นี้ (รายสัปดาห์)</option>
+              <option value="7">7 วันล่าสุด</option>
+              <option value="30">30 วันล่าสุด</option>
+              <option value="month">เดือนนี้ (รายเดือน)</option>
+              <option value="year">ปีนี้ (รายปี)</option>
+            </select>
+          </div>
+          <div class="relative w-full h-72 sm:h-96">
+            <canvas id="marketingChart"></canvas>
+          </div>
+        </div>
 
-function closePosQrModal() {
-  const modal = document.getElementById('pos-qr-modal');
-  if (modal) modal.classList.add('hidden');
-}
+        <div class="glass-card rounded-2xl p-6">
+          <div class="mb-4">
+            <h2 class="font-heading font-bold text-lg text-slate-800">เปรียบเทียบรายรับ - รายจ่ายตามหมวดหมู่</h2>
+            <p class="text-xs text-slate-500">ดูว่าเงินเข้า-ออกมากที่สุดในหมวดไหน</p>
+          </div>
+          <div class="relative w-full h-72">
+            <canvas id="categoryChart"></canvas>
+          </div>
+        </div>
 
-function openCustomerDisplay() {
-  if (customerDisplayWin && !customerDisplayWin.closed) {
-    customerDisplayWin.focus();
-    broadcastCustomerDisplay();
-    return;
-  }
-  customerDisplayWin = window.open('', 'coop8_customer_display', 'width=960,height=640');
-  if (!customerDisplayWin) {
-    showToast('เบราว์เซอร์บล็อกหน้าต่างใหม่ กรุณาอนุญาต Pop-up', true);
-    return;
-  }
-  const html = `<!DOCTYPE html>
-  <html lang="th">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>จอฝั่งลูกค้า - สหกรณ์ชั้น 8</title>
-    <script src="https://cdn.tailwindcss.com"><\/script>
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;600;700&family=Prompt:wght@600;700&display=swap" rel="stylesheet" />
-    <style>body{font-family:'Noto Sans Thai',sans-serif;background:linear-gradient(135deg,#064e3b,#065f46,#022c22);min-height:100vh;}.font-heading{font-family:'Prompt',sans-serif;}</style>
-  </head>
-  <body class="p-6 text-slate-800 flex items-center justify-center relative">
-    <!-- ปุ่มขยายเต็มจอ (Fullscreen) -->
-    <button id="fs-btn" onclick="toggleFullscreen()" class="fixed top-4 right-4 z-50 px-3.5 py-2 rounded-xl bg-white/20 hover:bg-white/30 text-white text-xs font-heading font-semibold backdrop-blur border border-white/25 transition cursor-pointer">
-      ⛶ ขยายเต็มจอ
-    </button>
+        <div class="glass-card rounded-2xl p-6">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 class="font-heading font-bold text-lg text-slate-800">🏆 กราฟสินค้ายอดนิยม (10 อันดับแรก)</h2>
+              <p class="text-xs text-slate-500">นับจากจำนวนชิ้นที่ขายออกจริงผ่านหน้าร้าน (POS)</p>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <select id="top-products-filter" onchange="renderTopProductsChart()" class="px-3 py-1.5 rounded-xl text-sm font-medium bg-white text-slate-800 border border-slate-300 outline-none shadow-sm cursor-pointer">
+                <option value="all">ทุกประเภท</option>
+                <option value="เครื่องเขียน">เครื่องเขียน</option>
+                <option value="อาหาร/ขนม">อาหาร/ขนม</option>
+              </select>
+              <button type="button" onclick="openAllTopProductsModal()" class="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium bg-emerald-700 hover:bg-emerald-800 text-white shadow-sm transition">
+                ดูอันดับทั้งหมด
+              </button>
+            </div>
+          </div>
+          <div class="relative w-full h-80 sm:h-96">
+            <canvas id="topProductsChart"></canvas>
+          </div>
+        </div>
 
-    <!-- หน้าจอแสดงรายการสินค้า & QR พร้อมเพย์ -->
-    <div id="cust-main-card" class="w-full max-w-5xl bg-white/95 rounded-3xl shadow-2xl overflow-hidden grid grid-cols-1 md:grid-cols-5 min-h-[520px]">
-      <div class="md:col-span-3 p-6 flex flex-col justify-between border-b md:border-b-0 md:border-r border-slate-200">
-        <div>
-          <div class="flex items-center justify-between gap-3 pb-4 border-b border-slate-200">
-            <div class="flex items-center gap-3">
-              <div class="w-11 h-11 rounded-2xl bg-emerald-700 text-white flex items-center justify-center text-2xl">🏦</div>
-              <div>
-                <h1 class="font-heading font-bold text-xl text-slate-800">สหกรณ์ชั้น 8</h1>
-                <p class="text-xs text-slate-500">รายการสินค้าของคุณ</p>
+        <div class="glass-card rounded-2xl p-6">
+          <h2 class="font-heading font-bold text-lg text-slate-800 mb-4">รายการล่าสุด 5 รายการ</h2>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-100 text-slate-600">
+                  <th class="p-3 rounded-tl-xl">วันที่</th>
+                  <th class="p-3">ผู้บันทึก</th>
+                  <th class="p-3">หมวดหมู่</th>
+                  <th class="p-3 text-right">จำนวนเงิน</th>
+                  <th class="p-3 rounded-tr-xl">หมายเหตุ</th>
+                </tr>
+              </thead>
+              <tbody id="recent-tbody" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB: POS ==================== -->
+      <section id="tab-pos" class="hidden space-y-6">
+        <div class="glass-card rounded-2xl p-5 border-l-4 border-emerald-500">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h2 class="font-heading font-bold text-base sm:text-lg text-slate-800">📅 สรุปยอดขายวันนี้ (ปิดกะ)</h2>
+            <span id="pos-daily-date" class="text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">-</span>
+          </div>
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <p class="text-xs text-slate-500">จำนวนบิลวันนี้</p>
+              <p id="pos-daily-bills" class="text-xl font-heading font-bold text-slate-800 mt-0.5">0 บิล</p>
+            </div>
+            <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+              <p class="text-xs text-emerald-700">ยอดขายรวมวันนี้</p>
+              <p id="pos-daily-total" class="text-xl font-heading font-bold text-emerald-700 mt-0.5">฿0.00</p>
+            </div>
+            <div class="p-3 rounded-xl bg-amber-50 border border-amber-200">
+              <p class="text-xs text-amber-800">💵 เงินสดในลิ้นชัก</p>
+              <p id="pos-daily-cash" class="text-xl font-heading font-bold text-amber-700 mt-0.5">฿0.00</p>
+            </div>
+            <div class="p-3 rounded-xl bg-sky-50 border border-sky-200">
+              <p class="text-xs text-sky-800">📱 ยอดโอน / พร้อมเพย์</p>
+              <p id="pos-daily-transfer" class="text-xl font-heading font-bold text-sky-700 mt-0.5">฿0.00</p>
+            </div>
+          </div>
+          <div class="mt-3 pt-3 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+            <div class="flex items-center gap-2">
+              <label for="pos-starting-cash" class="text-xs font-medium text-slate-700 whitespace-nowrap">💰 เงินทอนตั้งต้นตอนเช้า (บาท):</label>
+              <input type="number" step="1" min="0" id="pos-starting-cash" oninput="savePosStartingCash(this.value)" placeholder="0" class="w-32 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+            <div class="sm:text-right">
+              <span class="text-xs text-slate-600">เงินสดสุทธิที่ต้องมีในลิ้นชัก (ขายสด + เงินทอนตั้งต้น): </span>
+              <span id="pos-daily-drawer-total" class="text-base font-heading font-bold text-emerald-700">฿0.00</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div class="glass-card rounded-2xl p-6 lg:col-span-2 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="font-heading font-bold text-xl text-slate-800">🛒 หน้าร้านค้า (POS)</h2>
+              <div class="flex items-center gap-2 flex-wrap">
+                <button type="button" onclick="openCustomerDisplay()" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-sky-600 hover:bg-sky-700 text-white shadow transition">
+                  🖥️ เปิดจอฝั่งลูกค้า
+                </button>
+                <button type="button" id="pos-scanner-btn" onclick="togglePosScanner()" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow transition">
+                  📷 เปิดกล้องสแกนขาย
+                </button>
               </div>
             </div>
-            <div id="cust-item-count" class="px-3.5 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-heading font-bold text-sm">
-              รวม 0 ชิ้น
+
+            <div class="flex gap-2">
+              <input type="text" id="pos-search-input" oninput="renderPosCatalog()" onkeydown="if(event.key==='Enter'){event.preventDefault();posScanOrSearch();}" placeholder="ค้นหาชื่อสินค้า หรือยิงบาร์โค้ด..." class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm outline-none focus:ring-2 focus:ring-emerald-500" />
+              <button type="button" onclick="posScanOrSearch()" class="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium transition">เพิ่ม</button>
+            </div>
+
+            <div id="pos-scanner-wrap" class="hidden p-3 rounded-2xl bg-slate-900 text-white space-y-2">
+              <div id="pos-barcode-reader" class="w-full max-w-sm mx-auto rounded-xl overflow-hidden bg-black"></div>
+              <div class="flex items-center justify-between gap-2 text-xs">
+                <span id="pos-scan-status" class="text-emerald-300">พร้อมสแกนบาร์โค้ด...</span>
+                <button type="button" onclick="triggerPosManualScan()" class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium">สแกนชิ้นถัดไป</button>
+              </div>
+            </div>
+
+            <div id="pos-catalog" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-[480px] overflow-y-auto pr-1"></div>
+          </div>
+
+          <div class="glass-card rounded-2xl p-6 flex flex-col justify-between space-y-4">
+            <div class="space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="font-heading font-bold text-lg text-slate-800">ตะกร้าสินค้า (<span id="pos-cart-count">0 ชิ้น</span>)</h3>
+                <button type="button" onclick="clearPosCart()" class="text-xs text-rose-600 hover:underline">ล้างตะกร้า</button>
+              </div>
+              <div id="pos-cart-list" class="divide-y divide-slate-200 max-h-64 overflow-y-auto"></div>
+            </div>
+
+            <div class="space-y-3 pt-3 border-t border-slate-200">
+              <div class="flex justify-between items-end">
+                <span class="font-heading font-semibold text-slate-600">ยอดรวมสุทธิ</span>
+                <span id="pos-cart-total" class="text-2xl font-heading font-bold text-emerald-700">฿0.00</span>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" id="pos-pay-cash-btn" onclick="setPosPaymentMethod('cash')" class="py-2 rounded-xl text-xs font-heading font-semibold border-2 border-emerald-600 bg-emerald-50 text-emerald-800 transition">💵 เงินสด</button>
+                <button type="button" id="pos-pay-transfer-btn" onclick="setPosPaymentMethod('transfer')" class="py-2 rounded-xl text-xs font-heading font-semibold border-2 border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition">📱 โอน / พร้อมเพย์</button>
+              </div>
+
+              <div id="pos-cash-section" class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[11px] font-medium text-slate-600 mb-1">รับเงินสด (บาท)</label>
+                  <input type="number" id="pos-cash-received" oninput="updatePosChange()" placeholder="0" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold outline-none focus:ring-2 focus:ring-emerald-500" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-medium text-slate-600 mb-1">เงินทอน</label>
+                  <div id="pos-change" class="w-full px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-sm font-heading font-bold text-sky-700">฿0.00</div>
+                </div>
+              </div>
+
+              <div id="pos-transfer-section" class="hidden">
+                <button type="button" onclick="openPosQrModal()" class="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-heading font-semibold shadow transition">📱 แสดง QR พร้อมเพย์</button>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" onclick="holdPosBill()" class="py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-800 text-xs font-heading font-semibold transition">⏸️ พักบิล</button>
+                <button type="button" id="pos-resume-btn" onclick="resumePosBill()" class="hidden py-2 rounded-xl bg-indigo-100 hover:bg-indigo-200 text-indigo-800 text-xs font-heading font-semibold transition">▶️ เรียกบิล (0)</button>
+              </div>
+
+              <button type="button" onclick="checkoutPos()" class="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-800 hover:from-emerald-500 hover:to-emerald-700 text-white font-heading font-bold shadow-lg transition">
+                ✅ คิดเงิน & บันทึกการขาย
+              </button>
             </div>
           </div>
-          <div id="cust-items" class="divide-y divide-slate-200 mt-3 max-h-[320px] overflow-y-auto">
-            <div class="py-12 text-center text-slate-400 text-lg">ยินดีต้อนรับครับ กำลังรอรายการสินค้า...</div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB: ADD TRANSACTION ==================== -->
+      <section id="tab-add" class="hidden max-w-2xl mx-auto">
+        <div class="glass-card rounded-2xl p-6">
+          <h2 class="font-heading font-bold text-xl text-slate-800 mb-4">บันทึกรายรับ - รายจ่าย</h2>
+          <form id="tx-form" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1">วันที่</label>
+              <input type="date" id="tx-date" required class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1">ผู้บันทึก / สมาชิก</label>
+              <input type="text" id="tx-member" required readonly placeholder="ชื่อผู้ทำรายการ" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-100 text-slate-700 focus:ring-2 focus:ring-emerald-500 outline-none cursor-not-allowed" />
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1">ประเภท</label>
+              <select id="tx-type" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 outline-none">
+                <option value="income">รายรับ (+)</option>
+                <option value="expense">รายจ่าย (-)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1">หมวดหมู่</label>
+              <select id="tx-category" required class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 outline-none">
+                <option value="ขายสินค้า">ขายสินค้า</option>
+                <option value="ซื้อสินค้าเข้าร้าน">ซื้อสินค้าเข้าร้าน</option>
+                <option value="ซื้อสินค้า/วัตถุดิบ">ซื้อสินค้า/วัตถุดิบ</option>
+                <option value="อุปกรณ์สหกรณ์">อุปกรณ์สหกรณ์</option>
+                <option value="ค่าขนส่ง">ค่าขนส่ง</option>
+                <option value="อื่นๆ">อื่นๆ</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1">จำนวนเงิน (บาท)</label>
+              <input type="number" step="0.01" min="0.01" id="tx-amount" required placeholder="0.00" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1">หมายเหตุ</label>
+              <input type="text" id="tx-note" placeholder="รายละเอียดเพิ่มเติม (ถ้ามี)" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 outline-none" />
+            </div>
+            <div class="sm:col-span-2 pt-2">
+              <button type="submit" id="tx-submit-btn" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-900 hover:from-emerald-600 hover:to-emerald-800 text-white font-heading font-medium shadow transition">
+                บันทึกรายการ
+              </button>
+              <button type="button" id="tx-cancel-edit-btn" onclick="cancelEditTx()" class="hidden w-full mt-2 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-heading font-medium transition">
+                ยกเลิกการแก้ไข
+              </button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- ==================== TAB: HISTORY ==================== -->
+      <section id="tab-history" class="hidden space-y-4">
+        <div class="glass-card rounded-2xl p-6">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <h2 class="font-heading font-bold text-xl text-slate-800">ประวัติรายการรายรับ - รายจ่าย</h2>
+            <div class="flex items-center gap-2 flex-wrap w-full sm:w-auto">
+              <button type="button" onclick="exportTransactionsCsv()" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-heading font-medium shadow-sm transition whitespace-nowrap">📊 Export CSV</button>
+              <input type="text" id="history-search" oninput="renderHistory()" placeholder="ค้นหาชื่อ / หมวดหมู่ / หมายเหตุ..." class="flex-1 sm:w-72 px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-100 text-slate-600">
+                  <th class="p-3 rounded-tl-xl">วันที่</th>
+                  <th class="p-3">ผู้บันทึก</th>
+                  <th class="p-3">หมวดหมู่</th>
+                  <th class="p-3 text-right">จำนวนเงิน</th>
+                  <th class="p-3">หมายเหตุ</th>
+                  <th class="p-3 text-center rounded-tr-xl">จัดการ</th>
+                </tr>
+              </thead>
+              <tbody id="history-tbody" class="divide-y divide-slate-200"></tbody>
+            </table>
           </div>
         </div>
-        <div class="pt-4 border-t border-slate-200 flex items-end justify-between">
-          <span class="font-heading font-bold text-lg text-slate-600">ยอดรวมสุทธิ</span>
-          <span id="cust-total" class="font-heading font-bold text-4xl text-emerald-700">฿0.00</span>
-        </div>
-      </div>
-      <div class="md:col-span-2 p-6 bg-slate-50 flex flex-col items-center justify-center text-center">
-        <div id="cust-qr-wrap" class="hidden space-y-3">
-          <span class="inline-block px-3 py-1 rounded-full bg-sky-100 text-sky-800 text-xs font-heading font-semibold">📱 สแกนจ่ายพร้อมเพย์</span>
-          <img id="cust-qr-img" src="" class="w-60 h-60 mx-auto rounded-2xl border border-slate-200 bg-white p-2 shadow" />
-          <p class="text-xs text-slate-500">ยอดเงินถูกล็อกตามรายการอัตโนมัติ</p>
-        </div>
-        <div id="cust-wait-wrap" class="space-y-2 text-slate-500">
-          <div class="text-5xl">🛍️</div>
-          <p class="font-heading font-semibold text-lg text-slate-700">ขอบคุณที่อุดหนุนครับ</p>
-          <p class="text-xs">เมื่อเลือกชำระแบบโอน QR พร้อมเพย์จะแสดงที่นี่</p>
-        </div>
-      </div>
-    </div>
+      </section>
 
-    <!-- หน้าจอ "ขอบคุณ & เงินทอน" หลังคิดเงินเสร็จ -->
-    <div id="cust-thankyou-card" class="hidden w-full max-w-3xl bg-white/95 rounded-3xl shadow-2xl p-10 text-center space-y-5">
-      <div class="w-24 h-24 mx-auto rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-5xl">✅</div>
-      <div>
-        <h2 class="font-heading font-bold text-3xl text-slate-800">ชำระเงินเรียบร้อย!</h2>
-        <p class="text-lg text-emerald-700 font-medium mt-1">ขอบคุณที่อุดหนุนสหกรณ์ชั้น 8 ครับ ❤️</p>
-      </div>
-      <div class="max-w-md mx-auto p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3 text-base">
-        <div class="flex justify-between items-center">
-          <span class="text-slate-500">ยอดชำระรวม</span>
-          <span id="ty-total" class="font-heading font-bold text-xl text-slate-800">฿0.00</span>
-        </div>
-        <div id="ty-cash-row" class="hidden space-y-2 pt-2 border-t border-slate-200">
-          <div class="flex justify-between items-center">
-            <span class="text-slate-500">รับเงินสด</span>
-            <span id="ty-received" class="font-semibold text-slate-700">฿0.00</span>
+      <!-- ==================== TAB: SHARES ==================== -->
+      <section id="tab-shares" class="hidden space-y-6">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="glass-card rounded-2xl p-5">
+            <p class="text-sm text-slate-500">จำนวนหุ้นที่ซื้อแล้ว</p>
+            <p id="share-kpi-qty" class="text-2xl font-heading font-bold text-emerald-700 mt-1">0 หุ้น</p>
           </div>
-          <div class="flex justify-between items-center pt-1">
-            <span class="font-heading font-bold text-lg text-emerald-800">เงินทอน</span>
-            <span id="ty-change" class="font-heading font-bold text-3xl text-emerald-700">฿0.00</span>
+          <div class="glass-card rounded-2xl p-5 border-l-4 border-amber-500">
+            <p class="text-sm text-slate-500">หุ้นคงเหลือที่ยังไม่ได้ซื้อ</p>
+            <p id="share-kpi-remaining" class="text-2xl font-heading font-bold text-amber-600 mt-1">-</p>
+            <p id="share-kpi-total-label" class="text-[11px] text-slate-500 mt-1">จากหุ้นทั้งหมด - หุ้น</p>
+          </div>
+          <div class="glass-card rounded-2xl p-5">
+            <p class="text-sm text-slate-500">มูลค่าทุนเรือนหุ้นรวม</p>
+            <p id="share-kpi-value" class="text-2xl font-heading font-bold text-sky-700 mt-1">฿0.00</p>
+          </div>
+          <div class="glass-card rounded-2xl p-5">
+            <p class="text-sm text-slate-500">จำนวนผู้ถือหุ้น</p>
+            <p id="share-kpi-members" class="text-2xl font-heading font-bold text-indigo-700 mt-1">0 คน</p>
           </div>
         </div>
-        <div id="ty-transfer-row" class="hidden pt-2 border-t border-slate-200 text-sky-700 font-heading font-semibold">
-          📱 ชำระด้วยการโอน / พร้อมเพย์เรียบร้อยแล้ว
+
+        <!-- การ์ดกำหนดจำนวนหุ้นทั้งหมดของสหกรณ์ (เฉพาะ Admin แก้ไขได้) -->
+        <div id="admin-total-shares-card" class="hidden glass-card rounded-2xl p-5 border-l-4 border-indigo-500">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="font-heading font-bold text-base text-slate-800">⚙️ ตั้งค่าจำนวนหุ้นทั้งหมดในสหกรณ์ (Admin)</h3>
+              <p class="text-xs text-slate-500">กำหนดจำนวนหุ้นทั้งหมด ระบบจะคำนวณหุ้นที่เหลือให้ซื้อให้อัตโนมัติ</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <input type="number" id="coop-total-shares-input" min="0" placeholder="เช่น 1000" class="w-32 px-3 py-2 rounded-xl border border-indigo-300 bg-white text-sm font-heading font-bold text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500" />
+              <button type="button" onclick="saveCoopSettings()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-heading font-semibold shadow transition">
+                บันทึก
+              </button>
+            </div>
+          </div>
         </div>
-      </div>
-    </div>
 
-    <script>
-      let tyTimer = null;
-      function toggleFullscreen() {
-        const btn = document.getElementById('fs-btn');
-        if (!document.fullscreenElement) {
-          document.documentElement.requestFullscreen().then(() => {
-            if (btn) btn.textContent = '🗗 ออกจากเต็มจอ';
-          }).catch(() => {});
-        } else {
-          document.exitFullscreen().then(() => {
-            if (btn) btn.textContent = '⛶ ขยายเต็มจอ';
-          }).catch(() => {});
-        }
-      }
-      document.addEventListener('fullscreenchange', () => {
-        const btn = document.getElementById('fs-btn');
-        if (btn) btn.textContent = document.fullscreenElement ? '🗗 ออกจากเต็มจอ' : '⛶ ขยายเต็มจอ';
-      });
-
-      function renderCustomerScreen(data) {
-        if (!data) return;
-        const fmt = (n) => '฿' + (Number(n)||0).toLocaleString('th-TH',{minimumFractionDigits:2,maximumFractionDigits:2});
-        const mainCard = document.getElementById('cust-main-card');
-        const tyCard = document.getElementById('cust-thankyou-card');
-
-        if (data.status === 'thankyou') {
-          clearTimeout(tyTimer);
-          document.getElementById('ty-total').textContent = fmt(data.paidTotal || 0);
-          const cashRow = document.getElementById('ty-cash-row');
-          const trRow = document.getElementById('ty-transfer-row');
-          if (data.paidMethod === 'transfer') {
-            cashRow.classList.add('hidden');
-            trRow.classList.remove('hidden');
-          } else {
-            trRow.classList.add('hidden');
-            if ((Number(data.received) || 0) > 0) {
-              document.getElementById('ty-received').textContent = fmt(data.received);
-              document.getElementById('ty-change').textContent = fmt(data.change || 0);
-              cashRow.classList.remove('hidden');
-            } else {
-              cashRow.classList.add('hidden');
-            }
-          }
-          mainCard.classList.add('hidden');
-          tyCard.classList.remove('hidden');
-          tyTimer = setTimeout(() => {
-            tyCard.classList.add('hidden');
-            mainCard.classList.remove('hidden');
-          }, 4000);
-          return;
-        }
-
-        if (Array.isArray(data.cart) && data.cart.length > 0) {
-          clearTimeout(tyTimer);
-          tyCard.classList.add('hidden');
-          mainCard.classList.remove('hidden');
-        }
-
-        const itemsEl = document.getElementById('cust-items');
-        const totalEl = document.getElementById('cust-total');
-        const countEl = document.getElementById('cust-item-count');
-        const qrWrap = document.getElementById('cust-qr-wrap');
-        const waitWrap = document.getElementById('cust-wait-wrap');
-        const qrImg = document.getElementById('cust-qr-img');
-        const cart = Array.isArray(data.cart) ? data.cart : [];
-        const totalQty = cart.reduce((s, c) => s + (Number(c.qty) || 0), 0);
-        if (countEl) countEl.textContent = 'รวม ' + totalQty + ' ชิ้น';
-        totalEl.textContent = fmt(data.total || 0);
-        itemsEl.innerHTML = cart.length
-          ? cart.map(c => '<div class="py-3 flex justify-between items-center text-base"><div><div class="font-semibold text-slate-800">'+c.name+'</div><div class="text-xs text-slate-500">'+fmt(c.price)+' × '+c.qty+'</div></div><div class="font-heading font-bold text-emerald-700">'+fmt(c.price*c.qty)+'</div></div>').join('')
-          : '<div class="py-12 text-center text-slate-400 text-lg">ยินดีต้อนรับครับ กำลังรอรายการสินค้า...</div>';
-        if (data.paymentMethod === 'transfer' && (data.total || 0) > 0 && data.qrUrl) {
-          qrImg.src = data.qrUrl;
-          qrWrap.classList.remove('hidden');
-          waitWrap.classList.add('hidden');
-        } else {
-          qrWrap.classList.add('hidden');
-          waitWrap.classList.remove('hidden');
-        }
-      }
-      window.addEventListener('message', (e) => renderCustomerScreen(e.data));
-      if (typeof BroadcastChannel !== 'undefined') {
-        const ch = new BroadcastChannel('coop8_pos_display');
-        ch.onmessage = (e) => renderCustomerScreen(e.data);
-      }
-    <\/script>
-  </body>
-  </html>`;
-  customerDisplayWin.document.open();
-  customerDisplayWin.document.write(html);
-  customerDisplayWin.document.close();
-  setTimeout(broadcastCustomerDisplay, 250);
-}
-
-function canEditDelete() {
-  return Boolean(currentUser && currentUser.isAdmin === true);
-}
-
-function setTheme(themeName) {
-  document.body.setAttribute('data-theme', themeName);
-  localStorage.setItem('coop_theme', themeName);
-  const sel = document.getElementById('theme-switcher');
-  if (sel) sel.value = themeName;
-}
-
-function todayStr() {
-  return new Date().toISOString().split('T')[0];
-}
-
-function fmtMoney(n) {
-  return '฿' + (Number(n) || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
-function showToast(msg, isError = false) {
-  const el = document.getElementById('toast');
-  el.textContent = msg;
-  el.className = `fixed bottom-5 right-5 z-50 max-w-sm px-4 py-3 rounded-xl shadow-xl text-white text-sm font-medium transition-all ${isError ? 'bg-rose-600' : 'bg-emerald-700'}`;
-  el.classList.remove('hidden');
-  clearTimeout(window._toastTimer);
-  window._toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
-}
-
-async function sendToSheet(params) {
-  if (!sheetsUrl) {
-    showToast('ยังไม่ได้ตั้งค่า API URL (Cloudflare Worker / Google Sheets)', true);
-    return false;
-  }
-  try {
-    const payload = { ...params };
-    if (currentUser && currentUser.username && !payload.actor) {
-      payload.actor = currentUser.username;
-    }
-    const qs = new URLSearchParams(payload).toString();
-    const isWorker = sheetsUrl.includes('workers.dev');
-    if (isWorker) {
-      const res = await fetch(`${sheetsUrl}?${qs}`, { method: 'GET' });
-      let data = null;
-      try { data = await res.json(); } catch (_) {}
-      if (!res.ok || (data && (data.status === 'error' || data.status === 'not_found'))) {
-        showToast((data && data.message) || 'อัปเดตฐานข้อมูลไม่สำเร็จ (ไม่พบรายการ)', true);
-        return false;
-      }
-      return true;
-    }
-    await fetch(`${sheetsUrl}?${qs}`, { method: 'GET', mode: 'no-cors' });
-    return true;
-  } catch (err) {
-    console.error(err);
-    showToast('ส่งข้อมูลไปยังเซิร์ฟเวอร์ไม่สำเร็จ', true);
-    return false;
-  }
-}
-
-async function syncFromSheets(notify = false) {
-  if (!sheetsUrl) return;
-  try {
-    const [txRes, shareRes, invRes, userRes, lotRes, auditRes] = await Promise.all([
-      fetch(`${sheetsUrl}?sheet=transactions`),
-      fetch(`${sheetsUrl}?sheet=shares`),
-      fetch(`${sheetsUrl}?sheet=inventory`),
-      fetch(`${sheetsUrl}?sheet=users`),
-      fetch(`${sheetsUrl}?sheet=inventory_lots`),
-      fetch(`${sheetsUrl}?sheet=audit_logs`)
-    ]);
-    const txData = await txRes.json();
-    const shareData = await shareRes.json();
-    const invData = await invRes.json();
-    const userData = await userRes.json();
-    const lotData = await lotRes.json().catch(() => []);
-    const auditData = await auditRes.json().catch(() => []);
-
-    if (Array.isArray(txData)) {
-      transactions = txData;
-      localStorage.setItem('coop_tx', JSON.stringify(transactions));
-    }
-    if (Array.isArray(shareData)) {
-      shares = shareData;
-      localStorage.setItem('coop_shares', JSON.stringify(shares));
-    }
-    if (Array.isArray(invData)) {
-      inventory = invData;
-      localStorage.setItem('coop_inventory', JSON.stringify(inventory));
-    }
-    if (Array.isArray(userData)) {
-      users = userData;
-      localStorage.setItem('coop_users', JSON.stringify(users));
-    }
-    if (Array.isArray(lotData)) {
-      inventoryLots = lotData;
-      localStorage.setItem('coop_inventory_lots', JSON.stringify(inventoryLots));
-    }
-    if (Array.isArray(auditData)) {
-      auditLogs = auditData;
-      localStorage.setItem('coop_audit_logs', JSON.stringify(auditLogs));
-    }
-    renderAll();
-    if (notify) showToast('ซิงค์ข้อมูลจาก Google Sheets สำเร็จ');
-  } catch (err) {
-    console.error(err);
-    if (notify) showToast('ซิงค์ข้อมูลจาก Google Sheets ไม่สำเร็จ', true);
-  }
-}
-
-// Login (เช็กรหัสผ่านที่ Cloudflare Worker แทนหน้าบ้าน)
-document.getElementById('login-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const username = document.getElementById('login-username').value.trim().toLowerCase();
-  const password = document.getElementById('login-password').value;
-
-  try {
-    const qs = new URLSearchParams({ action: 'login', username, password }).toString();
-    const res = await fetch(`${sheetsUrl}?${qs}`, { method: 'GET' });
-    const data = await res.json();
-    if (!res.ok || data.status !== 'ok' || !data.user) {
-      showToast(data.message || 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง', true);
-      return;
-    }
-    currentUser = data.user;
-    localStorage.setItem('coop_user', JSON.stringify(currentUser));
-    enterApp();
-  } catch (err) {
-    console.error(err);
-    showToast('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เข้าสู่ระบบได้', true);
-  }
-});
-
-function switchAuthTab(mode) {
-  const isLogin = mode === 'login';
-  document.getElementById('login-form').classList.toggle('hidden', !isLogin);
-  document.getElementById('register-form').classList.toggle('hidden', isLogin);
-  document.getElementById('auth-tab-login').className = isLogin
-    ? 'py-2 rounded-lg text-sm font-heading font-medium bg-white text-emerald-800 shadow-sm transition'
-    : 'py-2 rounded-lg text-sm font-heading font-medium text-slate-500 hover:text-slate-700 transition';
-  document.getElementById('auth-tab-register').className = !isLogin
-    ? 'py-2 rounded-lg text-sm font-heading font-medium bg-white text-emerald-800 shadow-sm transition'
-    : 'py-2 rounded-lg text-sm font-heading font-medium text-slate-500 hover:text-slate-700 transition';
-}
-
-// Register (ส่งคำขอไปเช็ก INVITE_CODE ที่ Cloudflare Worker)
-document.getElementById('register-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const inviteInput = (document.getElementById('reg-invite')?.value || '').trim();
-  const username = document.getElementById('reg-username').value.trim().toLowerCase();
-  const role = document.getElementById('reg-role').value;
-  const password = document.getElementById('reg-password').value;
-  const confirmPwd = document.getElementById('reg-confirm').value;
-
-  if (!username || !password) {
-    showToast('กรุณากรอกข้อมูลให้ครบถ้วน', true);
-    return;
-  }
-  if (password !== confirmPwd) {
-    showToast('รหัสผ่านและยืนยันรหัสผ่านไม่ตรงกัน', true);
-    return;
-  }
-
-  try {
-    const qs = new URLSearchParams({
-      action: 'register',
-      inviteCode: inviteInput,
-      username,
-      password,
-      role
-    }).toString();
-    const res = await fetch(`${sheetsUrl}?${qs}`, { method: 'GET' });
-    const data = await res.json();
-    if (!res.ok || data.status !== 'registered') {
-      showToast(data.message || 'สร้างบัญชีไม่สำเร็จ', true);
-      return;
-    }
-    e.target.reset();
-    switchAuthTab('login');
-    document.getElementById('login-username').value = username;
-    showToast('ส่งคำขอสร้างบัญชีแล้ว กรุณารอ Admin กดอนุมัติก่อนเข้าสู่ระบบ');
-  } catch (err) {
-    console.error(err);
-    showToast('ไม่สามารถส่งคำขอสร้างบัญชีได้', true);
-  }
-});
-
-function enterApp() {
-  document.getElementById('login-screen').classList.add('hidden');
-  document.getElementById('app-screen').classList.remove('hidden');
-  document.getElementById('user-badge').textContent = `${currentUser.username} (${currentUser.role || 'สมาชิก'}) ${currentUser.isAdmin ? '• Admin' : ''}`;
-  document.getElementById('tx-date').value = todayStr();
-  document.getElementById('share-date').value = todayStr();
-  document.getElementById('tx-member').value = currentUser.username || '';
-  document.getElementById('share-member').value = currentUser.username || '';
-  document.getElementById('sheets-url-input').value = sheetsUrl;
-
-  const isAdmin = currentUser.isAdmin === true;
-  document.getElementById('nav-users').classList.toggle('hidden', !isAdmin);
-  const navAudit = document.getElementById('nav-audit');
-  if (navAudit) navAudit.classList.toggle('hidden', !isAdmin);
-  document.getElementById('nav-sheets').classList.toggle('hidden', !isAdmin);
-
-  const sharePriceEl = document.getElementById('share-price');
-  if (sharePriceEl) {
-    sharePriceEl.readOnly = !isAdmin;
-    sharePriceEl.className = isAdmin
-      ? 'w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-800 outline-none focus:ring-2 focus:ring-emerald-500'
-      : 'w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-100 text-slate-700 outline-none cursor-not-allowed';
-  }
-  const shareSubmitBtn = document.getElementById('share-submit-btn');
-  if (shareSubmitBtn && editingShareIndex === null) {
-    shareSubmitBtn.textContent = isAdmin ? 'บันทึกการซื้อหุ้น' : 'ส่งคำขอซื้อหุ้น (รอ Admin อนุมัติ)';
-  }
-
-  renderAll();
-  syncFromSheets(false);
-}
-
-function logout() {
-  currentUser = null;
-  localStorage.removeItem('coop_user');
-  document.getElementById('app-screen').classList.add('hidden');
-  document.getElementById('login-screen').classList.remove('hidden');
-  document.getElementById('login-password').value = '';
-}
-
-function switchTab(tab) {
-  if ((tab === 'users' || tab === 'audit' || tab === 'sheets') && (!currentUser || !currentUser.isAdmin)) {
-    showToast('หน้านี้สำหรับ Admin เท่านั้น', true);
-    return;
-  }
-  ['dashboard', 'pos', 'add', 'history', 'shares', 'inventory', 'users', 'audit', 'sheets'].forEach(t => {
-    const el = document.getElementById(`tab-${t}`);
-    if (el) el.classList.toggle('hidden', t !== tab);
-  });
-  document.querySelectorAll('.tab-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.tab === tab);
-  });
-  if (tab === 'dashboard') renderDashboard();
-  if (tab === 'pos') { renderPosCatalog(); renderPosCart(); renderPosDailySummary(); }
-  if (tab === 'shares') renderShares();
-  if (tab === 'inventory') renderInventory();
-  if (tab === 'audit') renderAuditLogs();
-}
-
-// Add / Update Transaction
-document.getElementById('tx-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const item = {
-    date: document.getElementById('tx-date').value,
-    member: currentUser ? currentUser.username : document.getElementById('tx-member').value.trim(),
-    type: document.getElementById('tx-type').value,
-    category: document.getElementById('tx-category').value,
-    amount: Number(document.getElementById('tx-amount').value),
-    note: document.getElementById('tx-note').value.trim()
-  };
-
-  if (editingTxIndex !== null) {
-    if (!canEditDelete()) { showToast('เฉพาะ Admin เท่านั้นที่แก้ไขรายการได้', true); return; }
-    const idx = editingTxIndex;
-    const existing = transactions[idx] || {};
-    const updatedItem = { ...item, id: existing.id };
-    transactions[idx] = updatedItem;
-    localStorage.setItem('coop_tx', JSON.stringify(transactions));
-    cancelEditTx();
-    renderAll();
-    const ok = await sendToSheet({ action: 'tx_update', id: existing.id ?? '', rowIndex: idx, ...item });
-    if (ok) {
-      showToast('แก้ไขรายการแล้ว');
-      await syncFromSheets(false);
-    }
-  } else {
-    transactions.push(item);
-    localStorage.setItem('coop_tx', JSON.stringify(transactions));
-    renderAll();
-    document.getElementById('tx-amount').value = '';
-    document.getElementById('tx-note').value = '';
-    const ok = await sendToSheet({ action: 'tx_add', ...item });
-    if (ok) {
-      showToast('บันทึกรายการขึ้นฐานข้อมูลแล้ว');
-      await syncFromSheets(false);
-    }
-  }
-});
-
-function editTx(index) {
-  if (!canEditDelete()) { showToast('เฉพาะ Admin เท่านั้นที่แก้ไขรายการได้', true); return; }
-  const t = transactions[index];
-  if (!t) return;
-  editingTxIndex = index;
-  document.getElementById('tx-date').value = t.date || todayStr();
-  document.getElementById('tx-member').value = t.member || (currentUser ? currentUser.username : '');
-  document.getElementById('tx-type').value = t.type || 'income';
-  document.getElementById('tx-category').value = t.category || 'อื่นๆ';
-  document.getElementById('tx-amount').value = t.amount || '';
-  document.getElementById('tx-note').value = t.note || '';
-  document.getElementById('tx-submit-btn').textContent = 'บันทึกการแก้ไข';
-  document.getElementById('tx-cancel-edit-btn').classList.remove('hidden');
-  switchTab('add');
-}
-
-function cancelEditTx() {
-  editingTxIndex = null;
-  document.getElementById('tx-date').value = todayStr();
-  document.getElementById('tx-member').value = currentUser ? currentUser.username : '';
-  document.getElementById('tx-amount').value = '';
-  document.getElementById('tx-note').value = '';
-  document.getElementById('tx-submit-btn').textContent = 'บันทึกรายการ';
-  document.getElementById('tx-cancel-edit-btn').classList.add('hidden');
-}
-
-async function deleteTx(index) {
-  if (!canEditDelete()) { showToast('เฉพาะ Admin เท่านั้นที่ลบรายการได้', true); return; }
-  const target = transactions[index];
-  if (!target) return;
-
-  // ตรวจสอบว่ารายการนี้ผูกกับคลังสินค้าหรือหุ้นหรือไม่
-  const txNote = String(target.note || '');
-  const txCat = String(target.category || '').trim();
-  const txDate = String(target.date || '');
-  const txMember = String(target.member || '').trim();
-  const txAmount = Number(target.amount) || 0;
-  const invMatch = txNote.match(/คลังสินค้า:\s*(.+?)\s+x(\d+)/);
-  const isLinkedInv = target.type === 'expense' && txCat === 'ซื้อสินค้าเข้าร้าน' && Boolean(invMatch);
-  const isLinkedPos = target.type === 'income' && txNote.includes('POS:');
-  const isLinkedShare = target.type === 'income' && txCat === 'ค่าหุ้น';
-
-  const okConfirm = await confirmActionModal(
-    'ยืนยันลบประวัติรายการ',
-    `ต้องการลบ "${txCat || 'รายการ'}" ยอด ${fmtMoney(target.amount)}${(isLinkedInv || isLinkedPos || isLinkedShare) ? ' และรายการที่ผูกกันในหน้าประวัติอื่น' : ''} ใช่หรือไม่?`
-  );
-  if (!okConfirm) return;
-
-  transactions.splice(index, 1);
-  localStorage.setItem('coop_tx', JSON.stringify(transactions));
-
-  // 1) ตามไปลบรายการใน inventory ที่ตรงกัน
-  const invToDelete = [];
-  if (isLinkedInv) {
-    const matchName = invMatch[1].trim();
-    const matchQty = Number(invMatch[2]) || 0;
-    for (let i = inventory.length - 1; i >= 0; i--) {
-      const it = inventory[i];
-      const itDate = String(it.timestamp || '').slice(0, 10);
-      if (
-        String(it.name || '').trim() === matchName &&
-        String(it.category || '').includes('สินค้าเข้า') &&
-        Math.abs(Number(it.qty) || 0) === matchQty &&
-        (!txDate || !itDate || itDate === txDate)
-      ) {
-        invToDelete.push({ idx: i, id: it.id ?? '' });
-        break;
-      }
-    }
-  } else if (isLinkedPos) {
-    // กรณีลบบิลขาย POS (เช่น "POS: [เงินสด] น้ำดื่ม x2, ขนมปัง x1")
-    const cleanItemsStr = txNote.replace(/.*POS:\s*(\[[^\]]+\]\s*)?/, '');
-    const pairs = cleanItemsStr.split(',').map(s => s.trim()).filter(Boolean);
-    pairs.forEach(pair => {
-      const m = pair.match(/^(.+?)\s+x(\d+)$/);
-      if (!m) return;
-      const pName = m[1].trim();
-      const pQty = Number(m[2]) || 0;
-      for (let i = inventory.length - 1; i >= 0; i--) {
-        if (invToDelete.some(d => d.idx === i)) continue;
-        const it = inventory[i];
-        const itDate = String(it.timestamp || '').slice(0, 10);
-        if (
-          String(it.name || '').trim() === pName &&
-          String(it.category || '').includes('ขายออก') &&
-          Math.abs(Number(it.qty) || 0) === pQty &&
-          (!txDate || !itDate || itDate === txDate)
-        ) {
-          invToDelete.push({ idx: i, id: it.id ?? '' });
-          break;
-        }
-      }
-    });
-  }
-
-  invToDelete.sort((a, b) => b.idx - a.idx);
-  invToDelete.forEach(d => inventory.splice(d.idx, 1));
-  if (invToDelete.length > 0) {
-    localStorage.setItem('coop_inventory', JSON.stringify(inventory));
-  }
-
-  // 2) ตามไปลบรายการใน shares ที่ตรงกัน
-  let shareToDelete = null;
-  if (isLinkedShare) {
-    for (let i = shares.length - 1; i >= 0; i--) {
-      const s = shares[i];
-      if (
-        String(s.member || '').trim() === txMember &&
-        (Number(s.totalValue) || 0) === txAmount &&
-        (!txDate || !s.date || s.date === txDate)
-      ) {
-        shareToDelete = { idx: i, id: s.id ?? '' };
-        shares.splice(i, 1);
-        localStorage.setItem('coop_shares', JSON.stringify(shares));
-        break;
-      }
-    }
-  }
-
-  renderAll();
-  const okTx = await sendToSheet({ action: 'tx_delete', id: target.id ?? '', rowIndex: index });
-  let okInv = true;
-  for (const d of invToDelete) {
-    const res = await sendToSheet({ action: 'inv_delete', id: d.id, rowIndex: d.idx });
-    if (!res) okInv = false;
-  }
-  let okShare = true;
-  if (shareToDelete) {
-    okShare = await sendToSheet({ action: 'share_delete', id: shareToDelete.id, rowIndex: shareToDelete.idx });
-  }
-  if (okTx && okInv && okShare) {
-    const totalLinked = invToDelete.length + (shareToDelete ? 1 : 0);
-    showToast(totalLinked > 0
-      ? `ลบรายการและข้อมูลที่ผูกกันในหน้าประวัติอื่น (${totalLinked} รายการ) เรียบร้อยแล้ว`
-      : 'ลบรายการออกจากระบบแล้ว');
-    await syncFromSheets(false);
-  }
-}
-
-/**
- * เรนเดอร์ทุกหน้าหลักของแอป
- */
-function renderAll() {
-  renderDashboard();
-  renderHistory();
-  renderShares();
-  renderInventory();
-  renderUsers();
-  renderAuditLogs();
-  renderPosCatalog();
-  renderPosCart();
-  renderPosDailySummary();
-}
-
-/**
- * วาดหน้าแดชบอร์ด: KPI + กราฟเส้นการตลาด + กราฟแท่งหมวดหมู่ + กราฟสินค้ายอดนิยม + 5 รายการล่าสุด
- */
-function renderDashboard() {
-  const totalInc = transactions.filter(t => t.type === 'income').reduce((s, t) => s + (Number(t.amount) || 0), 0);
-  const totalExp = transactions.filter(t => t.type === 'expense').reduce((s, t) => s + (Number(t.amount) || 0), 0);
-  const bal = totalInc - totalExp;
-  const margin = totalInc > 0 ? ((bal / totalInc) * 100) : 0;
-
-  const kpiInc = document.getElementById('kpi-income');
-  const kpiExp = document.getElementById('kpi-expense');
-  const kpiBal = document.getElementById('kpi-balance');
-  const kpiMargin = document.getElementById('kpi-margin');
-  if (kpiInc) kpiInc.textContent = fmtMoney(totalInc);
-  if (kpiExp) kpiExp.textContent = fmtMoney(totalExp);
-  if (kpiBal) kpiBal.textContent = fmtMoney(bal);
-  if (kpiMargin) kpiMargin.textContent = `อัตรากำไร ${margin.toFixed(1)}%`;
-
-  // กรองตามช่วงวันที่
-  const filter = document.getElementById('dashboard-date-filter')?.value || 'all';
-  const now = new Date();
-  const today = todayStr();
-  const filteredTx = transactions.filter(t => {
-    if (!t.date || filter === 'all') return true;
-    const d = new Date(t.date + 'T00:00:00');
-    if (filter === 'today') return t.date === today;
-    if (filter === 'week') {
-      const diff = (now - d) / (1000 * 60 * 60 * 24);
-      return diff >= 0 && diff <= 7;
-    }
-    if (filter === '7') return ((now - d) / (1000 * 60 * 60 * 24)) <= 7;
-    if (filter === '30') return ((now - d) / (1000 * 60 * 60 * 24)) <= 30;
-    if (filter === 'month') return t.date.slice(0, 7) === today.slice(0, 7);
-    if (filter === 'year') return t.date.slice(0, 4) === today.slice(0, 4);
-    return true;
-  });
-
-  // กราฟเส้นแนวโน้มการเงิน
-  const byDate = {};
-  filteredTx.forEach(t => {
-    const d = t.date || 'ไม่ระบุ';
-    if (!byDate[d]) byDate[d] = { inc: 0, exp: 0 };
-    if (t.type === 'income') byDate[d].inc += Number(t.amount) || 0;
-    else byDate[d].exp += Number(t.amount) || 0;
-  });
-  const dates = Object.keys(byDate).sort();
-  const mCtx = document.getElementById('marketingChart');
-  if (mCtx && typeof Chart !== 'undefined') {
-    if (marketingChart) marketingChart.destroy();
-    marketingChart = new Chart(mCtx, {
-      type: 'line',
-      data: {
-        labels: dates.length ? dates : ['ไม่มีข้อมูล'],
-        datasets: [
-          {
-            label: 'รายรับ',
-            data: dates.length ? dates.map(d => byDate[d].inc) : [0],
-            borderColor: '#059669',
-            backgroundColor: 'rgba(5,150,105,0.12)',
-            fill: true,
-            tension: 0.35
-          },
-          {
-            label: 'รายจ่าย',
-            data: dates.length ? dates.map(d => byDate[d].exp) : [0],
-            borderColor: '#e11d48',
-            backgroundColor: 'rgba(225,29,72,0.10)',
-            fill: true,
-            tension: 0.35
-          }
-        ]
-      },
-      options: { responsive: true, maintainAspectRatio: false }
-    });
-  }
-
-  // กราฟแท่งเปรียบเทียบตามหมวดหมู่
-  const byCat = {};
-  filteredTx.forEach(t => {
-    const c = t.category || 'อื่นๆ';
-    if (!byCat[c]) byCat[c] = { inc: 0, exp: 0 };
-    if (t.type === 'income') byCat[c].inc += Number(t.amount) || 0;
-    else byCat[c].exp += Number(t.amount) || 0;
-  });
-  const cats = Object.keys(byCat);
-  const cCtx = document.getElementById('categoryChart');
-  if (cCtx && typeof Chart !== 'undefined') {
-    if (categoryChart) categoryChart.destroy();
-    categoryChart = new Chart(cCtx, {
-      type: 'bar',
-      data: {
-        labels: cats.length ? cats : ['ไม่มีข้อมูล'],
-        datasets: [
-          { label: 'รายรับ', data: cats.length ? cats.map(c => byCat[c].inc) : [0], backgroundColor: '#10b981', borderRadius: 6 },
-          { label: 'รายจ่าย', data: cats.length ? cats.map(c => byCat[c].exp) : [0], backgroundColor: '#f43f5e', borderRadius: 6 }
-        ]
-      },
-      options: { responsive: true, maintainAspectRatio: false }
-    });
-  }
-
-  // รายการล่าสุด 5 รายการ
-  const recent = [...transactions].slice(-5).reverse();
-  const recentBody = document.getElementById('recent-tbody');
-  if (recentBody) {
-    recentBody.innerHTML = recent.length
-      ? recent.map(t => `
-        <tr class="hover:bg-slate-50">
-          <td class="p-3">${t.date || ''}</td>
-          <td class="p-3">${t.member || ''}</td>
-          <td class="p-3">${t.category || ''}</td>
-          <td class="p-3 text-right font-semibold ${t.type === 'income' ? 'text-emerald-700' : 'text-rose-600'}">${t.type === 'income' ? '+' : '-'}${fmtMoney(t.amount)}</td>
-          <td class="p-3 text-slate-500">${t.note || '-'}</td>
-        </tr>`).join('')
-      : '<tr><td colspan="5" class="p-4 text-center text-slate-400">ยังไม่มีรายการ</td></tr>';
-  }
-
-  renderTopProductsChart();
-}
-
-function getRankedProducts(filterType = 'all') {
-  const typeMap = {};
-  const soldMap = {};
-  inventory.forEach(it => {
-    const name = String(it.name || '').trim();
-    if (!name) return;
-    if (it.product_type) typeMap[name] = it.product_type;
-    const typeMatch = String(it.note || '').match(/\[TYPE:([^\]]+)\]/);
-    if (typeMatch && typeMatch[1]) typeMap[name] = typeMatch[1].trim();
-    const cat = String(it.category || '');
-    const qty = Number(it.qty) || 0;
-    if (cat.includes('ขายออก') || (qty < 0 && String(it.note || '').includes('POS'))) {
-      soldMap[name] = (soldMap[name] || 0) + Math.abs(qty);
-    }
-  });
-  let list = Object.keys(soldMap).map(name => ({ name, type: typeMap[name] || 'ไม่ระบุ', sold: soldMap[name] }));
-  if (filterType && filterType !== 'all') list = list.filter(p => p.type === filterType);
-  list.sort((a, b) => b.sold - a.sold);
-  return list;
-}
-
-function renderTopProductsChart() {
-  const ctx = document.getElementById('topProductsChart');
-  if (!ctx || typeof Chart === 'undefined') return;
-  const filterType = document.getElementById('top-products-filter')?.value || 'all';
-  const top10 = getRankedProducts(filterType).slice(0, 10);
-  if (topProductsChart) topProductsChart.destroy();
-  topProductsChart = new Chart(ctx, {
-    type: 'bar',
-    data: {
-      labels: top10.length ? top10.map(p => p.name) : ['ยังไม่มีข้อมูลการขาย'],
-      datasets: [{ label: 'จำนวนที่ขายได้ (ชิ้น)', data: top10.length ? top10.map(p => p.sold) : [0], backgroundColor: '#059669', borderRadius: 6 }]
-    },
-    options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } }
-  });
-}
-
-function openAllTopProductsModal() {
-  const modal = document.getElementById('top-products-modal');
-  const mainFilter = document.getElementById('top-products-filter')?.value || 'all';
-  const modalFilter = document.getElementById('top-products-modal-filter');
-  if (modalFilter) modalFilter.value = mainFilter;
-  renderAllTopProductsTable();
-  if (modal) modal.classList.remove('hidden');
-}
-
-function closeAllTopProductsModal() {
-  const modal = document.getElementById('top-products-modal');
-  if (modal) modal.classList.add('hidden');
-}
-
-function renderAllTopProductsTable() {
-  const tbody = document.getElementById('top-products-modal-tbody');
-  if (!tbody) return;
-  const filterType = document.getElementById('top-products-modal-filter')?.value || 'all';
-  const list = getRankedProducts(filterType);
-  tbody.innerHTML = list.length
-    ? list.map((p, idx) => `
-      <tr class="hover:bg-slate-50">
-        <td class="p-3 text-center font-heading font-bold text-slate-700">${idx + 1}</td>
-        <td class="p-3 font-medium text-slate-800">${p.name}</td>
-        <td class="p-3"><span class="px-2 py-0.5 rounded-full text-xs ${p.type === 'เครื่องเขียน' ? 'bg-sky-50 text-sky-700 border border-sky-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}">${p.type}</span></td>
-        <td class="p-3 text-right font-heading font-bold text-emerald-700">${p.sold.toLocaleString()}</td>
-      </tr>`).join('')
-    : '<tr><td colspan="4" class="p-6 text-center text-slate-400">ยังไม่มีข้อมูลการขายในหมวดนี้</td></tr>';
-}
-
-function renderHistory() {
-  const tbody = document.getElementById('history-tbody');
-  if (!tbody) return;
-  const q = (document.getElementById('history-search')?.value || '').trim().toLowerCase();
-  const isAdmin = canEditDelete();
-  const rows = transactions.map((t, i) => ({ t, i })).filter(({ t }) => {
-    if (!q) return true;
-    return `${t.date || ''} ${t.member || ''} ${t.category || ''} ${t.note || ''}`.toLowerCase().includes(q);
-  }).reverse();
-  tbody.innerHTML = rows.length
-    ? rows.map(({ t, i }) => `
-      <tr class="hover:bg-slate-50">
-        <td class="p-3 whitespace-nowrap">${t.date || ''}</td>
-        <td class="p-3">${t.member || ''}</td>
-        <td class="p-3">${t.category || ''}</td>
-        <td class="p-3 text-right font-semibold ${t.type === 'income' ? 'text-emerald-700' : 'text-rose-600'}">${t.type === 'income' ? '+' : '-'}${fmtMoney(t.amount)}</td>
-        <td class="p-3 text-slate-500">${t.note || '-'}</td>
-        <td class="p-3 text-center whitespace-nowrap">
-          ${isAdmin ? `<button onclick="editTx(${i})" class="px-2 py-1 text-xs rounded-lg bg-amber-100 text-amber-800 hover:bg-amber-200 mr-1">แก้ไข</button><button onclick="deleteTx(${i})" class="px-2 py-1 text-xs rounded-lg bg-rose-100 text-rose-700 hover:bg-rose-200">ลบ</button>` : '-'}
-        </td>
-      </tr>`).join('')
-    : '<tr><td colspan="6" class="p-6 text-center text-slate-400">ไม่พบรายการ</td></tr>';
-}
-
-// ==================== SHARES ====================
-function calcShareTotal() {
-  const qty = Number(document.getElementById('share-qty')?.value) || 0;
-  const price = Number(document.getElementById('share-price')?.value) || 0;
-  const el = document.getElementById('share-total-preview');
-  if (el) el.textContent = fmtMoney(qty * price);
-}
-
-function renderShares() {
-  const totalQty = shares.reduce((s, r) => s + (Number(r.shares) || 0), 0);
-  const totalVal = shares.reduce((s, r) => s + (Number(r.totalValue) || 0), 0);
-  const byMember = {};
-  shares.forEach(r => {
-    const m = String(r.member || 'ไม่ระบุ').trim();
-    byMember[m] = (byMember[m] || 0) + (Number(r.shares) || 0);
-  });
-  const members = Object.keys(byMember);
-  const qEl = document.getElementById('share-kpi-qty');
-  const vEl = document.getElementById('share-kpi-value');
-  const mEl = document.getElementById('share-kpi-members');
-  if (qEl) qEl.textContent = `${totalQty.toLocaleString()} หุ้น`;
-  if (vEl) vEl.textContent = fmtMoney(totalVal);
-  if (mEl) mEl.textContent = `${members.length} คน`;
-
-  const sCtx = document.getElementById('shareChart');
-  if (sCtx && typeof Chart !== 'undefined') {
-    if (shareChart) shareChart.destroy();
-    shareChart = new Chart(sCtx, {
-      type: 'doughnut',
-      data: {
-        labels: members.length ? members : ['ยังไม่มีหุ้น'],
-        datasets: [{ data: members.length ? members.map(m => byMember[m]) : [1], backgroundColor: ['#059669', '#0284c7', '#6366f1', '#f59e0b', '#e11d48', '#14b8a6'] }]
-      },
-      options: { responsive: true, maintainAspectRatio: false }
-    });
-  }
-
-  const tbody = document.getElementById('share-history-tbody');
-  if (!tbody) return;
-  const q = (document.getElementById('share-history-search')?.value || '').trim().toLowerCase();
-  const isAdmin = canEditDelete();
-  const rows = shares.map((r, i) => ({ r, i })).filter(({ r }) => {
-    if (!q) return true;
-    return `${r.date || ''} ${r.member || ''} ${r.note || ''}`.toLowerCase().includes(q);
-  }).reverse();
-  tbody.innerHTML = rows.length
-    ? rows.map(({ r, i }) => `
-      <tr class="hover:bg-slate-50">
-        <td class="p-3">${r.date || ''}</td>
-        <td class="p-3 font-medium">${r.member || ''}</td>
-        <td class="p-3 text-right">${Number(r.shares) || 0}</td>
-        <td class="p-3 text-right">${fmtMoney(r.pricePerShare)}</td>
-        <td class="p-3 text-right font-semibold text-emerald-700">${fmtMoney(r.totalValue)}</td>
-        <td class="p-3 text-slate-500">${r.note || '-'}</td>
-        <td class="p-3 text-center whitespace-nowrap">
-          ${isAdmin ? `<button onclick="deleteShare(${i})" class="px-2 py-1 text-xs rounded-lg bg-rose-100 text-rose-700 hover:bg-rose-200">ลบ</button>` : '-'}
-        </td>
-      </tr>`).join('')
-    : '<tr><td colspan="7" class="p-6 text-center text-slate-400">ยังไม่มีประวัติการซื้อหุ้น</td></tr>';
-  renderDividendCalc();
-}
-
-/**
- * คำนวณเงินปันผลอัตโนมัติตามสัดส่วนหุ้นและ % ของกำไรสุทธิ
- */
-function renderDividendCalc() {
-  const tbody = document.getElementById('dividend-tbody');
-  if (!tbody) return;
-  const pct = Math.min(100, Math.max(0, Number(document.getElementById('dividend-pct')?.value) || 0));
-  const totalInc = transactions.filter(t => t.type === 'income').reduce((s, t) => s + (Number(t.amount) || 0), 0);
-  const totalExp = transactions.filter(t => t.type === 'expense').reduce((s, t) => s + (Number(t.amount) || 0), 0);
-  const netProfit = Math.max(0, totalInc - totalExp);
-  const pool = netProfit * (pct / 100);
-
-  const byMember = {};
-  let totalShares = 0;
-  shares.forEach(r => {
-    const m = String(r.member || 'ไม่ระบุ').trim();
-    const q = Number(r.shares) || 0;
-    byMember[m] = (byMember[m] || 0) + q;
-    totalShares += q;
-  });
-  const perShare = totalShares > 0 ? pool / totalShares : 0;
-
-  if (document.getElementById('div-net-profit')) document.getElementById('div-net-profit').textContent = fmtMoney(netProfit);
-  if (document.getElementById('div-pool-amount')) document.getElementById('div-pool-amount').textContent = fmtMoney(pool);
-  if (document.getElementById('div-per-share')) document.getElementById('div-per-share').textContent = fmtMoney(perShare);
-
-  const members = Object.keys(byMember);
-  tbody.innerHTML = members.length
-    ? members.map(m => {
-      const q = byMember[m];
-      const ratio = totalShares > 0 ? (q / totalShares) * 100 : 0;
-      const amt = q * perShare;
-      return `<tr class="hover:bg-slate-50">
-        <td class="p-3 font-medium text-slate-800">${m}</td>
-        <td class="p-3 text-right">${q.toLocaleString()}</td>
-        <td class="p-3 text-right">${ratio.toFixed(1)}%</td>
-        <td class="p-3 text-right font-heading font-bold text-emerald-700">${fmtMoney(amt)}</td>
-      </tr>`;
-    }).join('')
-    : '<tr><td colspan="4" class="p-4 text-center text-slate-400">ยังไม่มีข้อมูลผู้ถือหุ้น</td></tr>';
-}
-
-/**
- * แสดงตาราง Audit Log สำหรับ Admin
- */
-function renderAuditLogs() {
-  const tbody = document.getElementById('audit-tbody');
-  if (!tbody) return;
-  const q = (document.getElementById('audit-search')?.value || '').trim().toLowerCase();
-  const rows = auditLogs.filter(a => {
-    if (!q) return true;
-    return `${a.timestamp || ''} ${a.actor || ''} ${a.action || ''} ${a.target || ''} ${a.detail || ''}`.toLowerCase().includes(q);
-  });
-  tbody.innerHTML = rows.length
-    ? rows.map(a => `
-      <tr class="hover:bg-slate-50">
-        <td class="p-3 whitespace-nowrap text-xs text-slate-500">${a.timestamp || ''}</td>
-        <td class="p-3 font-medium text-slate-800">${a.actor || '-'}</td>
-        <td class="p-3"><span class="px-2 py-0.5 rounded-full text-xs bg-indigo-50 text-indigo-700 border border-indigo-200">${a.action || '-'}</span></td>
-        <td class="p-3 text-slate-700">${a.target || '-'}</td>
-        <td class="p-3 text-slate-500 text-xs">${a.detail || '-'}</td>
-      </tr>`).join('')
-    : '<tr><td colspan="5" class="p-6 text-center text-slate-400">ยังไม่มีประวัติการทำงานของ Admin</td></tr>';
-}
-
-/**
- * ฟังก์ชันช่วยดาวน์โหลดไฟล์ CSV (รองรับภาษาไทยใน Microsoft Excel ด้วย UTF-8 BOM)
- */
-function downloadCsv(filename, headers, rows) {
-  const escapeCell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const csvContent = '\uFEFF' + [headers.map(escapeCell).join(','), ...rows.map(r => r.map(escapeCell).join(','))].join('\r\n');
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-  showToast(`ดาวน์โหลด ${filename} เรียบร้อยแล้ว`);
-}
-
-function exportTransactionsCsv() {
-  downloadCsv(
-    `coop8-transactions-${todayStr()}.csv`,
-    ['วันที่', 'ผู้บันทึก', 'ประเภท', 'หมวดหมู่', 'จำนวนเงิน', 'หมายเหตุ'],
-    transactions.map(t => [t.date, t.member, t.type === 'income' ? 'รายรับ' : 'รายจ่าย', t.category, t.amount, t.note])
-  );
-}
-
-function exportInventoryCsv() {
-  const items = getLatestInventoryProducts();
-  downloadCsv(
-    `coop8-inventory-${todayStr()}.csv`,
-    ['ชื่อสินค้า', 'บาร์โค้ด', 'ประเภทสินค้า', 'คงเหลือ', 'ทุนต่อชิ้น', 'ราคาขาย', 'มูลค่าทุนรวม'],
-    items.map(x => [x.name, x.barcode, x.product_type, x.qtyleft, x.cost, x.price, Math.max(0, x.qtyleft) * x.cost])
-  );
-}
-
-function exportSharesCsv() {
-  downloadCsv(
-    `coop8-shares-${todayStr()}.csv`,
-    ['วันที่', 'ผู้ถือหุ้น', 'จำนวนหุ้น', 'ราคาต่อหุ้น', 'มูลค่ารวม', 'หมายเหตุ'],
-    shares.map(r => [r.date, r.member, r.shares, r.pricePerShare, r.totalValue, r.note])
-  );
-}
-
-async function deleteShare(index) {
-  if (!canEditDelete()) return;
-  const r = shares[index];
-  if (!r) return;
-  const ok = await confirmActionModal(
-    'ยืนยันลบหุ้น',
-    `ต้องการลบรายการหุ้นของ "${r.member}" จำนวน ${r.shares} หุ้น และรายรับที่ผูกกันในประวัติรายการ ใช่หรือไม่?`
-  );
-  if (!ok) return;
-
-  shares.splice(index, 1);
-  localStorage.setItem('coop_shares', JSON.stringify(shares));
-
-  // ตามไปลบรายรับหมวด "ค่าหุ้น" ใน transactions หน้าบ้าน
-  const rDate = String(r.date || '');
-  const rMember = String(r.member || '').trim();
-  const rTotal = Number(r.totalValue) || ((Number(r.shares) || 0) * (Number(r.pricePerShare) || 0));
-  let txToDelete = null;
-  for (let i = transactions.length - 1; i >= 0; i--) {
-    const t = transactions[i];
-    if (
-      String(t.member || '').trim() === rMember &&
-      t.type === 'income' &&
-      String(t.category || '').trim() === 'ค่าหุ้น' &&
-      (Number(t.amount) || 0) === rTotal &&
-      (!rDate || !t.date || t.date === rDate)
-    ) {
-      txToDelete = { idx: i, id: t.id ?? '' };
-      transactions.splice(i, 1);
-      localStorage.setItem('coop_tx', JSON.stringify(transactions));
-      break;
-    }
-  }
-
-  renderAll();
-  const res = await sendToSheet({ action: 'share_delete', id: r.id ?? '', rowIndex: index });
-  let okTx = true;
-  if (txToDelete) {
-    okTx = await sendToSheet({ action: 'tx_delete', id: txToDelete.id, rowIndex: txToDelete.idx });
-  }
-  if (res && okTx) {
-    showToast(txToDelete ? 'ลบรายการหุ้นและรายรับที่ผูกกันแล้ว' : 'ลบรายการหุ้นแล้ว');
-    await syncFromSheets(false);
-  }
-}
-
-function updateInvPrevQty() {
-  const name = (document.getElementById('inv-name')?.value || '').trim();
-  const hint = document.getElementById('inv-prev-hint');
-  if (!hint) return;
-  if (!name) { hint.textContent = 'ยอดคงเหลือล่าสุดในระบบ: -'; return; }
-  let last = null;
-  for (let i = inventory.length - 1; i >= 0; i--) {
-    if (String(inventory[i].name || '').trim() === name) { last = inventory[i]; break; }
-  }
-  hint.textContent = last ? `ยอดคงเหลือล่าสุดในระบบ: ${last.qtyleft} ชิ้น (ทุน ${fmtMoney(last.cost)} / ขาย ${fmtMoney(last.price)})` : 'สินค้าใหม่ (ยังไม่เคยมีในระบบ)';
-  if (last) {
-    const costEl = document.getElementById('inv-cost');
-    const priceEl = document.getElementById('inv-price');
-    const bcEl = document.getElementById('inv-barcode');
-    if (costEl && !(Number(document.getElementById('inv-total-cost')?.value) > 0)) costEl.value = last.cost || 0;
-    if (priceEl && !(Number(priceEl.value) > 0)) priceEl.value = last.price || 0;
-    if (bcEl && !bcEl.value && last.barcode) bcEl.value = last.barcode;
-    calcInvProfit();
-  }
-}
-
-function lookupBarcode(code) {
-  const c = String(code || '').trim();
-  if (!c) return;
-  const found = [...inventory].reverse().find(it => String(it.barcode || '').trim() === c);
-  if (found) {
-    document.getElementById('inv-name').value = found.name || '';
-    document.getElementById('inv-cost').value = found.cost || 0;
-    document.getElementById('inv-price').value = found.price || 0;
-    if (found.product_type && document.getElementById('inv-product-type')) {
-      document.getElementById('inv-product-type').value = found.product_type;
-    }
-    updateInvPrevQty();
-    calcInvProfit();
-  }
-}
-
-const invForm = document.getElementById('inv-form');
-if (invForm) {
-  invForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const name = document.getElementById('inv-name').value.trim();
-    const category = document.getElementById('inv-category').value;
-    const rawQty = Math.abs(Number(document.getElementById('inv-qty').value) || 0);
-    const qtyDelta = category.includes('(-)') ? -rawQty : rawQty;
-    const cost = Number(document.getElementById('inv-cost').value) || 0;
-    const price = Number(document.getElementById('inv-price').value) || 0;
-    const barcode = (document.getElementById('inv-barcode')?.value || '').trim();
-    const product_type = document.getElementById('inv-product-type')?.value || 'อาหาร/ขนม';
-    const expiry_date = document.getElementById('inv-expiry-date')?.value || '';
-    const note = (document.getElementById('inv-note')?.value || '').trim();
-    const timestamp = new Date().toISOString().replace('T', ' ').slice(0, 19);
-
-    if (editingInvIndex !== null) {
-      if (!canEditDelete()) { showToast('เฉพาะ Admin เท่านั้นที่แก้ไขได้', true); return; }
-      const idx = editingInvIndex;
-      const oldItem = inventory[idx] || {};
-      const updated = { ...oldItem, name, category, qty: qtyDelta, qtyleft: oldItem.qtyleft ?? qtyDelta, cost, price, barcode, product_type, note };
-      inventory[idx] = updated;
-      localStorage.setItem('coop_inventory', JSON.stringify(inventory));
-      cancelEditInv();
-      renderAll();
-      const ok = await sendToSheet({ action: 'inv_update', id: oldItem.id ?? '', rowIndex: idx, timestamp: oldItem.timestamp || timestamp, name, category, qty: qtyDelta, qtyleft: updated.qtyleft, cost, price, barcode, product_type, note });
-      if (ok) { showToast('แก้ไขรายการคลังสินค้าแล้ว'); await syncFromSheets(false); }
-      return;
-    }
-
-    // คำนวณยอดคงเหลือล่าสุด
-    let prevLeft = 0;
-    for (let i = inventory.length - 1; i >= 0; i--) {
-      if (String(inventory[i].name || '').trim() === name) { prevLeft = Number(inventory[i].qtyleft) || 0; break; }
-    }
-    const qtyleft = prevLeft + qtyDelta;
-
-    const item = { timestamp, name, category, qty: qtyDelta, qtyleft, cost, price, barcode, product_type, note };
-    inventory.push(item);
-    localStorage.setItem('coop_inventory', JSON.stringify(inventory));
-
-    // บันทึกรายจ่ายซื้อสินค้าเข้าร้านอัตโนมัติ (เฉพาะสินค้าเข้าที่มีต้นทุน)
-    const totalCostInput = Number(document.getElementById('inv-total-cost')?.value) || (rawQty * cost);
-    let txOk = true;
-    if (qtyDelta > 0 && totalCostInput > 0) {
-      const txItem = {
-        date: todayStr(),
-        member: currentUser ? currentUser.username : 'system',
-        type: 'expense',
-        category: 'ซื้อสินค้าเข้าร้าน',
-        amount: Number(totalCostInput.toFixed(2)),
-        note: `คลังสินค้า: ${name} x${rawQty}${expiry_date ? ' (หมดอายุ ' + expiry_date + ')' : ''}`
-      };
-      transactions.push(txItem);
-      localStorage.setItem('coop_tx', JSON.stringify(transactions));
-      txOk = await sendToSheet({ action: 'tx_add', ...txItem });
-    }
-
-    invForm.reset();
-    document.getElementById('inv-cost').value = '0';
-    document.getElementById('inv-price').value = '0';
-    calcInvProfit();
-    updateInvPrevQty();
-    renderAll();
-
-    const ok = await sendToSheet({ action: 'inv_add', timestamp, name, category, qty: qtyDelta, qtyleft, cost, price, barcode, product_type, expiry_date, note });
-    if (ok && txOk) {
-      showToast('บันทึกคลังสินค้าขึ้นฐานข้อมูลแล้ว');
-      await syncFromSheets(false);
-    }
-  });
-}
-
-function editInv(index) {
-  if (!canEditDelete()) { showToast('เฉพาะ Admin เท่านั้นที่แก้ไขได้', true); return; }
-  const it = inventory[index];
-  if (!it) return;
-  editingInvIndex = index;
-  document.getElementById('inv-name').value = it.name || '';
-  document.getElementById('inv-category').value = it.category || 'สินค้าเข้า (+)';
-  document.getElementById('inv-qty').value = Math.abs(Number(it.qty) || 0);
-  document.getElementById('inv-cost').value = it.cost || 0;
-  document.getElementById('inv-price').value = it.price || 0;
-  if (document.getElementById('inv-barcode')) document.getElementById('inv-barcode').value = it.barcode || '';
-  if (document.getElementById('inv-product-type')) document.getElementById('inv-product-type').value = it.product_type || 'อาหาร/ขนม';
-  if (document.getElementById('inv-note')) document.getElementById('inv-note').value = it.note || '';
-  document.getElementById('inv-submit-btn').textContent = 'บันทึกการแก้ไขคลังสินค้า';
-  document.getElementById('inv-cancel-edit-btn').classList.remove('hidden');
-  calcInvProfit();
-  switchTab('inventory');
-}
-
-function cancelEditInv() {
-  editingInvIndex = null;
-  if (invForm) invForm.reset();
-  document.getElementById('inv-cost').value = '0';
-  document.getElementById('inv-price').value = '0';
-  document.getElementById('inv-submit-btn').textContent = 'บันทึกคลังสินค้า';
-  document.getElementById('inv-cancel-edit-btn').classList.add('hidden');
-  calcInvProfit();
-}
-
-async function deleteInv(index) {
-  if (!canEditDelete()) return;
-  const it = inventory[index];
-  if (!it) return;
-  const ok = await confirmActionModal(
-    'ยืนยันลบรายการคลังสินค้า',
-    `ต้องการลบ "${it.name}" (${it.qty}) และรายการที่ผูกกันในประวัติหลัก ใช่หรือไม่?`
-  );
-  if (!ok) return;
-
-  inventory.splice(index, 1);
-  localStorage.setItem('coop_inventory', JSON.stringify(inventory));
-
-  // ตามไปลบรายจ่ายหมวด "ซื้อสินค้าเข้าร้าน" ใน transactions หน้าบ้าน
-  let txToDelete = null;
-  const itCat = String(it.category || '');
-  const itName = String(it.name || '').trim();
-  const itQty = Math.abs(Number(it.qty) || 0);
-  const itDate = String(it.timestamp || '').slice(0, 10);
-  if (itCat.includes('สินค้าเข้า') && itName && itQty > 0) {
-    const matchTag = `คลังสินค้า: ${itName} x${itQty}`;
-    for (let i = transactions.length - 1; i >= 0; i--) {
-      const t = transactions[i];
-      if (
-        t.type === 'expense' &&
-        String(t.category || '').trim() === 'ซื้อสินค้าเข้าร้าน' &&
-        String(t.note || '').includes(matchTag) &&
-        (!itDate || !t.date || t.date === itDate)
-      ) {
-        txToDelete = { idx: i, id: t.id ?? '' };
-        transactions.splice(i, 1);
-        localStorage.setItem('coop_tx', JSON.stringify(transactions));
-        break;
-      }
-    }
-  }
-
-  renderAll();
-  const res = await sendToSheet({ action: 'inv_delete', id: it.id ?? '', rowIndex: index });
-  let okTx = true;
-  if (txToDelete) {
-    okTx = await sendToSheet({ action: 'tx_delete', id: txToDelete.id, rowIndex: txToDelete.idx });
-  }
-  if (res && okTx) {
-    showToast(txToDelete ? 'ลบรายการคลังสินค้าและรายจ่ายที่ผูกกันแล้ว' : 'ลบรายการคลังสินค้าแล้ว');
-    await syncFromSheets(false);
-  }
-}
-
-// ==================== USERS ====================
-function renderUsers() {
-  const tbody = document.getElementById('users-tbody');
-  if (!tbody) return;
-  tbody.innerHTML = users.length
-    ? users.map(u => `
-      <tr class="hover:bg-slate-50">
-        <td class="p-3 font-medium">${u.username}</td>
-        <td class="p-3">${u.role || '-'}</td>
-        <td class="p-3">${u.isAdmin ? '<span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-xs">Admin</span>' : 'สมาชิก'}</td>
-        <td class="p-3">${u.isBanned ? '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-xs">รออนุมัติ/ระงับ</span>' : '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-xs">ใช้งานได้</span>'}</td>
-        <td class="p-3 text-center whitespace-nowrap">
-          <button onclick="toggleBanUser('${u.username}', ${!u.isBanned})" class="px-2 py-1 text-xs rounded-lg bg-sky-100 text-sky-700 hover:bg-sky-200 mr-1">${u.isBanned ? 'อนุมัติ/ปลด' : 'ระงับ'}</button>
-          <button onclick="deleteUser('${u.username}')" class="px-2 py-1 text-xs rounded-lg bg-rose-100 text-rose-700 hover:bg-rose-200">ลบ</button>
-        </td>
-      </tr>`).join('')
-    : '<tr><td colspan="5" class="p-4 text-center text-slate-400">ไม่มีรายชื่อผู้ใช้</td></tr>';
-}
-
-async function toggleBanUser(username, banned) {
-  const ok = await sendToSheet({ action: 'user_ban', username, banned: String(banned) });
-  if (ok) { showToast('อัปเดตสถานะผู้ใช้แล้ว'); await syncFromSheets(false); }
-}
-
-async function deleteUser(username) {
-  const okConfirm = await confirmActionModal('ยืนยันลบผู้ใช้', `ต้องการลบบัญชี "${username}" ใช่หรือไม่?`);
-  if (!okConfirm) return;
-  const ok = await sendToSheet({ action: 'user_delete', username });
-  if (ok) { showToast('ลบบัญชีผู้ใช้แล้ว'); await syncFromSheets(false); }
-}
-
-function saveSheetsUrl() {
-  const val = (document.getElementById('sheets-url-input')?.value || '').trim();
-  if (!val) return;
-  sheetsUrl = val;
-  localStorage.setItem('coop_sheets_url', sheetsUrl);
-  showToast('บันทึก URL เรียบร้อยแล้ว');
-}
-
-// ==================== POS SUMMARY ====================
-function savePosStartingCash(val) {
-  posStartingCash = Number(val) || 0;
-  localStorage.setItem('coop_pos_starting_cash_' + todayStr(), String(posStartingCash));
-  renderPosDailySummary();
-}
-
-function renderPosDailySummary() {
-  const today = todayStr();
-  const dateEl = document.getElementById('pos-daily-date');
-  if (dateEl) dateEl.textContent = today;
-  const startEl = document.getElementById('pos-starting-cash');
-  if (startEl && document.activeElement !== startEl) startEl.value = posStartingCash || '';
-
-  const posToday = transactions.filter(t => t.date === today && t.type === 'income' && String(t.note || '').includes('POS:'));
-  const total = posToday.reduce((s, t) => s + (Number(t.amount) || 0), 0);
-  const transfer = posToday.filter(t => String(t.note || '').includes('โอน') || t.payment_method === 'transfer').reduce((s, t) => s + (Number(t.amount) || 0), 0);
-  const cash = total - transfer;
-
-  if (document.getElementById('pos-daily-bills')) document.getElementById('pos-daily-bills').textContent = `${posToday.length} บิล`;
-  if (document.getElementById('pos-daily-total')) document.getElementById('pos-daily-total').textContent = fmtMoney(total);
-  if (document.getElementById('pos-daily-cash')) document.getElementById('pos-daily-cash').textContent = fmtMoney(cash);
-  if (document.getElementById('pos-daily-transfer')) document.getElementById('pos-daily-transfer').textContent = fmtMoney(transfer);
-  if (document.getElementById('pos-daily-drawer-total')) document.getElementById('pos-daily-drawer-total').textContent = fmtMoney(cash + posStartingCash);
-}
-
-// ==================== POS CATALOG & CART ====================
-function getLatestInventoryProducts() {
-  const latest = {};
-  inventory.forEach(it => {
-    const name = String(it.name || '').trim();
-    if (!name) return;
-    latest[name] = {
-      name,
-      qtyleft: Number(it.qtyleft) || 0,
-      cost: Number(it.cost) || 0,
-      price: Number(it.price) || 0,
-      barcode: String(it.barcode || '').trim(),
-      product_type: it.product_type || 'อาหาร/ขนม'
-    };
-  });
-  return Object.values(latest);
-}
-
-function renderPosCatalog() {
-  const el = document.getElementById('pos-catalog');
-  if (!el) return;
-  const q = (document.getElementById('pos-search-input')?.value || '').trim().toLowerCase();
-  const list = getLatestInventoryProducts().filter(p => !q || p.name.toLowerCase().includes(q) || p.barcode.toLowerCase().includes(q));
-  el.innerHTML = list.length
-    ? list.map(p => `
-      <button type="button" onclick="addToPosCart('${p.name.replace(/'/g, "\\'")}')" class="p-3 rounded-2xl border border-slate-200 bg-white hover:border-emerald-500 hover:bg-emerald-50/40 text-left shadow-sm transition">
-        <div class="font-semibold text-sm text-slate-800 truncate">${p.name}</div>
-        <div class="text-xs text-emerald-700 font-heading font-bold mt-1">${fmtMoney(p.price)}</div>
-        <div class="text-[11px] mt-1 ${p.qtyleft <= 0 ? 'text-rose-600 font-semibold' : p.qtyleft <= 5 ? 'text-amber-600' : 'text-slate-500'}">เหลือ ${p.qtyleft} ชิ้น</div>
-      </button>`).join('')
-    : '<div class="col-span-full py-10 text-center text-slate-400 text-sm">ไม่พบสินค้า</div>';
-}
-
-function addToPosCart(name) {
-  const prod = getLatestInventoryProducts().find(p => p.name === name);
-  if (!prod) { showToast('ไม่พบข้อมูลสินค้า', true); return; }
-  const existing = posCart.find(c => c.name === prod.name);
-  if (existing) existing.qty += 1;
-  else posCart.push({ name: prod.name, price: prod.price, cost: prod.cost, qty: 1, barcode: prod.barcode, product_type: prod.product_type });
-  renderPosCart();
-  broadcastCustomerDisplay();
-}
-
-function changePosQty(index, delta) {
-  if (!posCart[index]) return;
-  posCart[index].qty += delta;
-  if (posCart[index].qty <= 0) posCart.splice(index, 1);
-  renderPosCart();
-  broadcastCustomerDisplay();
-}
-
-function clearPosCart() {
-  posCart = [];
-  const recEl = document.getElementById('pos-cash-received');
-  if (recEl) recEl.value = '';
-  renderPosCart();
-  broadcastCustomerDisplay();
-}
-
-function renderPosCart() {
-  const listEl = document.getElementById('pos-cart-list');
-  const countEl = document.getElementById('pos-cart-count');
-  const totalEl = document.getElementById('pos-cart-total');
-  const qtySum = posCart.reduce((s, c) => s + c.qty, 0);
-  const totalSum = posCart.reduce((s, c) => s + (c.qty * c.price), 0);
-  if (countEl) countEl.textContent = `${qtySum} ชิ้น`;
-  if (totalEl) totalEl.textContent = fmtMoney(totalSum);
-  if (listEl) {
-    listEl.innerHTML = posCart.length
-      ? posCart.map((c, idx) => `
-        <div class="py-2.5 flex items-center justify-between gap-2 text-sm">
-          <div class="min-w-0 flex-1">
-            <div class="font-medium text-slate-800 truncate">${c.name}</div>
-            <div class="text-xs text-slate-500">${fmtMoney(c.price)} × ${c.qty} = ${fmtMoney(c.price * c.qty)}</div>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="glass-card rounded-2xl p-6">
+            <h2 class="font-heading font-bold text-lg text-slate-800 mb-4">บันทึกการซื้อหุ้น</h2>
+            <form id="share-form" class="space-y-4">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-sm font-medium text-slate-700 mb-1">วันที่ซื้อ</label>
+                  <input type="date" id="share-date" required class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none" />
+                </div>
+                <div>
+                  <label class="block text-sm font-medium text-slate-700 mb-1">ชื่อผู้ถือหุ้น</label>
+                  <input type="text" id="share-member" required readonly placeholder="เช่น ธีโอ" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-100 text-slate-700 outline-none cursor-not-allowed" />
+                </div>
+                <div>
+                  <label class="block text-sm font-medium text-slate-700 mb-1">จำนวนหุ้น</label>
+                  <input type="number" min="1" id="share-qty" oninput="calcShareTotal()" required placeholder="10" class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none" />
+                </div>
+                <div>
+                  <label class="block text-sm font-medium text-slate-700 mb-1">ราคาต่อหุ้น (บาท)</label>
+                  <input type="number" step="0.01" min="1" id="share-price" value="50" oninput="calcShareTotal()" required class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none" />
+                </div>
+              </div>
+              <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex justify-between items-center">
+                <span class="text-sm text-emerald-800 font-medium">มูลค่ารวม:</span>
+                <span id="share-total-preview" class="text-lg font-heading font-bold text-emerald-700">฿0.00</span>
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-slate-700 mb-1">หมายเหตุ</label>
+                <input type="text" id="share-note" placeholder="เช่น ซื้อหุ้นรอบแรก" class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none" />
+              </div>
+              <button type="submit" id="share-submit-btn" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-900 hover:from-emerald-600 hover:to-emerald-800 text-white font-heading font-medium shadow transition">
+                บันทึกการซื้อหุ้น
+              </button>
+              <button type="button" id="share-cancel-edit-btn" onclick="cancelEditShare()" class="hidden w-full mt-2 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-heading font-medium transition">
+                ยกเลิกการแก้ไข
+              </button>
+            </form>
           </div>
-          <div class="flex items-center gap-1">
-            <button type="button" onclick="changePosQty(${idx}, -1)" class="w-7 h-7 rounded-lg bg-slate-200 hover:bg-slate-300 font-bold">-</button>
-            <span class="w-6 text-center font-semibold">${c.qty}</span>
-            <button type="button" onclick="changePosQty(${idx}, 1)" class="w-7 h-7 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-bold">+</button>
+
+          <div class="glass-card rounded-2xl p-6 flex flex-col">
+            <h2 class="font-heading font-bold text-lg text-slate-800 mb-4">สัดส่วนการถือหุ้น (%)</h2>
+            <div class="relative flex-1 min-h-[260px]">
+              <canvas id="shareChart"></canvas>
+            </div>
           </div>
-        </div>`).join('')
-      : '<div class="py-8 text-center text-slate-400 text-sm">ยังไม่มีสินค้าในตะกร้า</div>';
-  }
-  updatePosChange();
-  updatePosResumeBtn();
-}
+        </div>
 
-function setPosPaymentMethod(method) {
-  posPaymentMethod = method === 'transfer' ? 'transfer' : 'cash';
-  const cashBtn = document.getElementById('pos-pay-cash-btn');
-  const trBtn = document.getElementById('pos-pay-transfer-btn');
-  const cashSec = document.getElementById('pos-cash-section');
-  const trSec = document.getElementById('pos-transfer-section');
-  if (cashBtn && trBtn) {
-    cashBtn.className = posPaymentMethod === 'cash'
-      ? 'py-2 rounded-xl text-xs font-heading font-semibold border-2 border-emerald-600 bg-emerald-50 text-emerald-800 transition'
-      : 'py-2 rounded-xl text-xs font-heading font-semibold border-2 border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition';
-    trBtn.className = posPaymentMethod === 'transfer'
-      ? 'py-2 rounded-xl text-xs font-heading font-semibold border-2 border-sky-600 bg-sky-50 text-sky-800 transition'
-      : 'py-2 rounded-xl text-xs font-heading font-semibold border-2 border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition';
-  }
-  if (cashSec) cashSec.classList.toggle('hidden', posPaymentMethod !== 'cash');
-  if (trSec) trSec.classList.toggle('hidden', posPaymentMethod !== 'transfer');
-  broadcastCustomerDisplay();
-}
+        <div class="glass-card rounded-2xl p-6">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <h2 class="font-heading font-bold text-lg text-slate-800">ประวัติการซื้อหุ้น</h2>
+            <div class="flex items-center gap-2 flex-wrap w-full sm:w-auto">
+              <button type="button" onclick="exportSharesCsv()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-heading font-medium shadow-sm transition whitespace-nowrap">📊 Export CSV</button>
+              <input type="text" id="share-history-search" oninput="renderShares()" placeholder="ค้นหาวันที่ / ผู้ถือหุ้น / หมายเหตุ..." class="flex-1 sm:w-64 px-3 py-1.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-100 text-slate-600">
+                  <th class="p-3 rounded-tl-xl">วันที่</th>
+                  <th class="p-3">ผู้ถือหุ้น</th>
+                  <th class="p-3 text-right">จำนวนหุ้น</th>
+                  <th class="p-3 text-right">ราคา/หุ้น</th>
+                  <th class="p-3 text-right">มูลค่ารวม</th>
+                  <th class="p-3">หมายเหตุ</th>
+                  <th class="p-3 text-center rounded-tr-xl">จัดการ</th>
+                </tr>
+              </thead>
+              <tbody id="share-history-tbody" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
 
-function updatePosChange() {
-  const total = posCart.reduce((s, c) => s + (c.qty * c.price), 0);
-  const received = Number(document.getElementById('pos-cash-received')?.value) || 0;
-  const el = document.getElementById('pos-change');
-  if (!el) return;
-  if (!received) { el.textContent = fmtMoney(0); el.className = 'w-full px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-sm font-heading font-bold text-sky-700'; return; }
-  const diff = received - total;
-  el.textContent = diff >= 0 ? fmtMoney(diff) : `ขาด ${fmtMoney(Math.abs(diff))}`;
-  el.className = `w-full px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-sm font-heading font-bold ${diff >= 0 ? 'text-emerald-700' : 'text-rose-600'}`;
-}
+        <!-- ระบบคำนวณเงินปันผลอัตโนมัติ (Dividend Calculator) -->
+        <div class="glass-card rounded-2xl p-6 border-l-4 border-amber-500 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="font-heading font-bold text-lg text-slate-800">💰 คำนวณเงินปันผลอัตโนมัติ</h2>
+              <p class="text-xs text-slate-500">ดึงกำไรสุทธิและสัดส่วนหุ้นมาคำนวณปันผลคืนสมาชิกตาม % ที่กำหนด</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <label for="dividend-pct" class="text-xs sm:text-sm font-medium text-slate-700 whitespace-nowrap">% ปันผลจากกำไรสุทธิ:</label>
+              <input type="number" id="dividend-pct" min="0" max="100" value="60" oninput="renderDividendCalc()" class="w-20 px-3 py-1.5 rounded-xl border border-amber-300 bg-amber-50/50 text-center font-heading font-bold text-sm outline-none focus:ring-2 focus:ring-amber-500" />
+              <span class="text-sm font-semibold text-slate-700">%</span>
+              <button type="button" id="dividend-save-btn" onclick="saveCoopSettings()" class="hidden px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-heading font-semibold shadow-sm transition">
+                บันทึก %
+              </button>
+            </div>
+          </div>
+          <p id="dividend-lock-hint" class="hidden text-xs text-slate-500">🔒 เฉพาะ Admin เท่านั้นที่สามารถเปลี่ยนอัตรา % ปันผลได้</p>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <p class="text-xs text-slate-500">กำไรสุทธิปัจจุบัน</p>
+              <p id="div-net-profit" class="text-lg font-heading font-bold text-slate-800 mt-0.5">฿0.00</p>
+            </div>
+            <div class="p-3 rounded-xl bg-amber-50 border border-amber-200">
+              <p class="text-xs text-amber-800">กองเงินปันผลที่จัดสรร</p>
+              <p id="div-pool-amount" class="text-lg font-heading font-bold text-amber-700 mt-0.5">฿0.00</p>
+            </div>
+            <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+              <p class="text-xs text-emerald-700">เฉลี่ยเงินปันผลต่อหุ้น</p>
+              <p id="div-per-share" class="text-lg font-heading font-bold text-emerald-700 mt-0.5">฿0.00</p>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-100 text-slate-600">
+                  <th class="p-3 rounded-tl-xl">ผู้ถือหุ้น</th>
+                  <th class="p-3 text-right">จำนวนหุ้น</th>
+                  <th class="p-3 text-right">สัดส่วน (%)</th>
+                  <th class="p-3 text-right rounded-tr-xl">เงินปันผลที่จะได้รับ</th>
+                </tr>
+              </thead>
+              <tbody id="dividend-tbody" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
 
-function posScanOrSearch() {
-  const input = document.getElementById('pos-search-input');
-  const q = (input?.value || '').trim();
-  if (!q) return;
-  const prods = getLatestInventoryProducts();
-  const byBarcode = prods.find(p => p.barcode && p.barcode.toLowerCase() === q.toLowerCase());
-  const byName = prods.find(p => p.name.toLowerCase() === q.toLowerCase()) || prods.find(p => p.name.toLowerCase().includes(q.toLowerCase()));
-  const found = byBarcode || byName;
-  if (found) {
-    playScanBeep();
-    addToPosCart(found.name);
-    input.value = '';
-    renderPosCatalog();
-  } else {
-    showToast(`ไม่พบสินค้า "${q}"`, true);
-  }
-}
+      <!-- ==================== TAB: INVENTORY ==================== -->
+      <section id="tab-inventory" class="hidden space-y-6">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="glass-card rounded-2xl p-5 border-l-4 border-indigo-500">
+            <p class="text-xs sm:text-sm text-slate-500 font-medium">รายการสินค้า (SKU)</p>
+            <p id="inv-kpi-sku" class="text-2xl font-heading font-bold text-indigo-700 mt-1">0</p>
+          </div>
+          <div class="glass-card rounded-2xl p-5 border-l-4 border-amber-500">
+            <p class="text-xs sm:text-sm text-slate-500 font-medium">สินค้าใกล้หมด (≤ 5)</p>
+            <p id="inv-kpi-low" class="text-2xl font-heading font-bold text-amber-600 mt-1">0</p>
+          </div>
+          <div class="glass-card rounded-2xl p-5 border-l-4 border-sky-500">
+            <p class="text-xs sm:text-sm text-slate-500 font-medium">มูลค่าทุนในคลัง</p>
+            <p id="inv-kpi-cost" class="text-2xl font-heading font-bold text-sky-700 mt-1">฿0.00</p>
+          </div>
+          <div class="glass-card rounded-2xl p-5 border-l-4 border-emerald-500">
+            <p class="text-xs sm:text-sm text-slate-500 font-medium">กำไรที่คาดว่าจะได้</p>
+            <p id="inv-kpi-profit" class="text-2xl font-heading font-bold text-emerald-700 mt-1">฿0.00</p>
+          </div>
+        </div>
 
-function holdPosBill() {
-  if (!posCart.length) { showToast('ตะกร้าว่าง ไม่สามารถพักบิลได้', true); return; }
-  posHeldBills.push({ cart: [...posCart], time: new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) });
-  localStorage.setItem('coop_pos_held_bills', JSON.stringify(posHeldBills));
-  clearPosCart();
-  updatePosResumeBtn();
-  showToast('พักบิลไว้เรียบร้อยแล้ว');
-}
+        <!-- การ์ดแจ้งเตือนสินค้าใกล้หมดอายุ (FEFO) -->
+        <div id="inv-expiry-alert-card" class="hidden glass-card rounded-2xl p-5 border-l-4 border-rose-500 bg-rose-50/70">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <h3 class="font-heading font-bold text-base text-rose-800">⚠️ แจ้งเตือนล็อตใกล้หมดอายุ (ภายใน 14 วัน)</h3>
+            <span id="inv-expiry-alert-count" class="px-2.5 py-0.5 rounded-full bg-rose-200 text-rose-800 text-xs font-semibold">0 ล็อต</span>
+          </div>
+          <div id="inv-expiry-alert-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs"></div>
+        </div>
 
-function resumePosBill() {
-  if (!posHeldBills.length) return;
-  const last = posHeldBills.pop();
-  localStorage.setItem('coop_pos_held_bills', JSON.stringify(posHeldBills));
-  posCart = Array.isArray(last.cart) ? last.cart : [];
-  renderPosCart();
-  broadcastCustomerDisplay();
-  showToast(`เรียกบิลที่พักไว้ (${last.time || ''}) กลับมาแล้ว`);
-}
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div class="glass-card rounded-2xl p-6 lg:col-span-1">
+            <h2 class="font-heading font-bold text-lg text-slate-800 mb-4">บันทึกสินค้าเข้า / ออก</h2>
+            <form id="inv-form" class="space-y-3">
+              <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                  <label class="text-xs font-semibold text-slate-700">รหัสบาร์โค้ด / SKU</label>
+                  <div class="flex gap-1.5">
+                    <button type="button" onclick="generateCoopBarcode()" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-emerald-600 hover:bg-emerald-700 text-white transition">
+                      ✨ สร้างรหัส
+                    </button>
+                    <button type="button" id="barcode-toggle-btn" onclick="toggleBarcodeScanner()" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white transition">
+                      📷 เปิดกล้องสแกน
+                    </button>
+                  </div>
+                </div>
+                <input type="text" id="inv-barcode" oninput="lookupBarcode(this.value)" placeholder="ยิงบาร์โค้ด หรือกดสร้างรหัสใหม่" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm outline-none focus:ring-2 focus:ring-indigo-500" />
+                <div id="barcode-reader-wrap" class="hidden pt-2">
+                  <div id="barcode-reader" class="w-full rounded-lg overflow-hidden bg-black"></div>
+                  <p class="text-[11px] text-slate-500 mt-1 text-center">ส่องบาร์โค้ดให้อยู่ในกรอบ ระบบจะดึงข้อมูลสินค้าให้อัตโนมัติ</p>
+                </div>
+              </div>
 
-function updatePosResumeBtn() {
-  const btn = document.getElementById('pos-resume-btn');
-  if (!btn) return;
-  btn.classList.toggle('hidden', posHeldBills.length === 0);
-  btn.textContent = `▶️ เรียกบิล (${posHeldBills.length})`;
-}
+              <div>
+                <label class="block text-sm font-medium text-slate-700 mb-1">ชื่อสินค้า</label>
+                <input type="text" id="inv-name" required list="inv-name-list" oninput="updateInvPrevQty()" placeholder="เช่น น้ำดื่ม, ขนมปัง" class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-emerald-500" />
+                <datalist id="inv-name-list"></datalist>
+                <p id="inv-prev-hint" class="text-xs text-slate-500 mt-1">ยอดคงเหลือล่าสุดในระบบ: -</p>
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-slate-700 mb-1">ประเภทรายการ</label>
+                <select id="inv-category" class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-emerald-500">
+                  <option value="สินค้าเข้า (+)">สินค้าเข้า (+)</option>
+                  <option value="สินค้าเสียหาย (-)">สินค้าเสียหาย (-)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-slate-700 mb-1">ประเภทสินค้า (สำหรับจัดอันดับ)</label>
+                <select id="inv-product-type" class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-emerald-500">
+                  <option value="อาหาร/ขนม">อาหาร/ขนม</option>
+                  <option value="เครื่องเขียน">เครื่องเขียน</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-slate-700 mb-1">วันหมดอายุของล็อตนี้ (ถ้ามี — FEFO)</label>
+                <input type="date" id="inv-expiry-date" class="w-full px-3 py-2 rounded-xl border border-amber-300 bg-amber-50/40 outline-none focus:ring-2 focus:ring-amber-500" />
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-sm font-medium text-slate-700 mb-1">มูลค่ารวม (บาท)</label>
+                  <input type="number" step="0.01" min="0" id="inv-total-cost" oninput="calcInvUnitCost()" placeholder="เช่น 120" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm outline-none focus:ring-2 focus:ring-emerald-500" />
+                </div>
+                <div>
+                  <label class="block text-sm font-medium text-slate-700 mb-1">จำนวนชิ้น</label>
+                  <input type="number" min="1" id="inv-qty" oninput="calcInvUnitCost()" required placeholder="เช่น 12" class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-emerald-500" />
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-sm font-medium text-slate-700 mb-1">ทุนต่อชิ้น (บาท)</label>
+                  <input type="number" step="0.01" min="0" id="inv-cost" value="0" oninput="calcInvProfit()" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-sky-50/70 outline-none focus:ring-2 focus:ring-sky-500" />
+                </div>
+                <div>
+                  <label class="block text-sm font-medium text-slate-700 mb-1">ตั้งราคาขาย/ชิ้น (บาท)</label>
+                  <input type="number" step="0.01" min="0" id="inv-price" value="0" oninput="calcInvProfit()" class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-emerald-500" />
+                </div>
+              </div>
+              <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex justify-between items-center">
+                <span class="text-sm font-medium text-emerald-800">กำไรต่อชิ้น</span>
+                <span id="inv-profit-preview" class="text-base font-heading font-bold text-emerald-700">฿0.00 (0.0%)</span>
+              </div>
+              <input type="hidden" id="inv-qtyleft" value="" />
+              <div>
+                <label class="block text-sm font-medium text-slate-700 mb-1">หมายเหตุ</label>
+                <input type="text" id="inv-note" placeholder="รายละเอียดเพิ่มเติม (ถ้ามี)" class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-emerald-500" />
+              </div>
+              <button type="submit" id="inv-submit-btn" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-900 hover:from-emerald-600 hover:to-emerald-800 text-white font-heading font-medium shadow transition">
+                บันทึกคลังสินค้า
+              </button>
+              <button type="button" id="inv-cancel-edit-btn" onclick="cancelEditInv()" class="hidden w-full mt-2 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-heading font-medium transition">
+                ยกเลิกการแก้ไข
+              </button>
+            </form>
+          </div>
 
-async function checkoutPos() {
-  if (!posCart.length) { showToast('กรุณาเพิ่มสินค้าลงตะกร้าก่อนคิดเงิน', true); return; }
-  const total = posCart.reduce((s, c) => s + (c.qty * c.price), 0);
-  const received = Number(document.getElementById('pos-cash-received')?.value) || 0;
-  const payLabel = posPaymentMethod === 'transfer' ? 'โอน/พร้อมเพย์' : 'เงินสด';
-  const noteItems = posCart.map(c => `${c.name} x${c.qty}`).join(', ');
-  const timestamp = new Date().toISOString().replace('T', ' ').slice(0, 19);
+          <div class="glass-card rounded-2xl p-6 lg:col-span-2">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <h2 class="font-heading font-bold text-lg text-slate-800">สรุปสินค้าคงเหลือปัจจุบัน</h2>
+              <div class="flex items-center gap-2 flex-wrap w-full sm:w-auto">
+                <button type="button" onclick="openRestockModal()" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs sm:text-sm font-heading font-semibold shadow-sm transition whitespace-nowrap">
+                  🛍️ ดูของที่ต้องซื้อเพิ่ม
+                </button>
+                <button type="button" onclick="exportInventoryCsv()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-heading font-medium shadow-sm transition whitespace-nowrap">
+                  📊 Export CSV
+                </button>
+                <input type="text" id="inv-search" oninput="renderInventory()" placeholder="ค้นหาชื่อสินค้า..." class="flex-1 sm:w-48 px-3 py-1.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-emerald-500" />
+              </div>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-sm text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-100 text-slate-600">
+                    <th class="p-3 rounded-tl-xl">ชื่อสินค้า</th>
+                    <th class="p-3 text-right">คงเหลือ</th>
+                    <th class="p-3 text-right">ทุน/ชิ้น</th>
+                    <th class="p-3 text-right">ราคาขาย</th>
+                    <th class="p-3 text-right">มูลค่าทุน</th>
+                    <th class="p-3 text-center">สถานะ / ล็อต</th>
+                    <th class="p-3 text-center rounded-tr-xl">ป้ายราคา</th>
+                  </tr>
+                </thead>
+                <tbody id="inv-summary-tbody" class="divide-y divide-slate-200"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
 
-  const txItem = {
-    date: todayStr(),
-    member: currentUser ? currentUser.username : 'pos',
-    type: 'income',
-    category: 'ขายสินค้า',
-    amount: Number(total.toFixed(2)),
-    payment_method: posPaymentMethod,
-    note: `POS: [${payLabel}] ${noteItems}`
-  };
-  transactions.push(txItem);
-  localStorage.setItem('coop_tx', JSON.stringify(transactions));
-  await sendToSheet({ action: 'tx_add', ...txItem });
+        <div class="glass-card rounded-2xl p-6">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <h2 class="font-heading font-bold text-lg text-slate-800">ประวัติการเคลื่อนไหวคลังสินค้า</h2>
+            <input type="text" id="inv-history-search" oninput="renderInventory()" placeholder="ค้นหาวัน-เวลา / สินค้า / ประเภท / หมายเหตุ..." class="w-full sm:w-72 px-3 py-1.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-100 text-slate-600">
+                  <th class="p-3 rounded-tl-xl">วัน-เวลา</th>
+                  <th class="p-3">ชื่อสินค้า</th>
+                  <th class="p-3">ประเภท</th>
+                  <th class="p-3 text-right">จำนวน</th>
+                  <th class="p-3 text-right">คงเหลือ</th>
+                  <th class="p-3">หมายเหตุ</th>
+                  <th class="p-3 text-center rounded-tr-xl">จัดการ</th>
+                </tr>
+              </thead>
+              <tbody id="inv-history-tbody" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
 
-  for (const c of posCart) {
-    let prevLeft = 0;
-    for (let i = inventory.length - 1; i >= 0; i--) {
-      if (String(inventory[i].name || '').trim() === c.name) { prevLeft = Number(inventory[i].qtyleft) || 0; break; }
-    }
-    const qtyleft = prevLeft - c.qty;
-    const invItem = {
-      timestamp,
-      name: c.name,
-      category: 'ขายออก (-)',
-      qty: -c.qty,
-      qtyleft,
-      cost: c.cost || 0,
-      price: c.price || 0,
-      barcode: c.barcode || '',
-      product_type: c.product_type || 'อาหาร/ขนม',
-      note: `POS [${payLabel}]`
-    };
-    inventory.push(invItem);
-    await sendToSheet({ action: 'inv_add', ...invItem });
-  }
-  localStorage.setItem('coop_inventory', JSON.stringify(inventory));
+      <!-- ==================== TAB: USERS (ADMIN ONLY) ==================== -->
+      <section id="tab-users" class="hidden space-y-6">
+        <div class="glass-card rounded-2xl p-6">
+          <h2 class="font-heading font-bold text-xl text-slate-800 mb-4">เพิ่มบัญชีผู้ใช้ใหม่</h2>
+          <form id="user-form" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Username</label>
+              <input type="text" id="new-username" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">รหัสผ่าน</label>
+              <input type="text" id="new-password" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">ฝ่าย / ตำแหน่ง (Role)</label>
+              <select id="new-role" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                <option value="ฝ่ายการเงินและบัญชี">ฝ่ายการเงินและบัญชี</option>
+                <option value="ฝ่ายการตลาด">ฝ่ายการตลาด</option>
+                <option value="ฝ่ายจัดซื้อและคลังสินค้า">ฝ่ายจัดซื้อและคลังสินค้า</option>
+                <option value="ฝ่ายขายและบริการ">ฝ่ายขายและบริการ</option>
+                <option value="สมาชิกทั่วไป">สมาชิกทั่วไป</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">สิทธิ์</label>
+              <select id="new-isadmin" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+                <option value="false">สมาชิกทั่วไป</option>
+                <option value="true">Admin</option>
+              </select>
+            </div>
+            <button type="submit" class="py-2 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-medium text-sm">เพิ่มผู้ใช้</button>
+          </form>
+        </div>
 
-  broadcastCustomerDisplay({ status: 'thankyou', paidTotal: total, paidMethod: posPaymentMethod, received, change: Math.max(0, received - total) });
-  clearPosCart();
-  renderAll();
-  showToast(`คิดเงินสำเร็จ ${fmtMoney(total)} (${payLabel})`);
-  await syncFromSheets(false);
-}
+        <div class="glass-card rounded-2xl p-6">
+          <h2 class="font-heading font-bold text-lg text-slate-800 mb-4">รายชื่อผู้ใช้ในระบบ</h2>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-100 text-slate-600">
+                  <th class="p-3 rounded-tl-xl">Username</th>
+                  <th class="p-3">ฝ่าย / ตำแหน่ง (Role)</th>
+                  <th class="p-3">สิทธิ์</th>
+                  <th class="p-3">สถานะ</th>
+                  <th class="p-3 text-center rounded-tr-xl">จัดการ</th>
+                </tr>
+              </thead>
+              <tbody id="users-tbody" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
 
-// ==================== BARCODE SCANNERS ====================
-function toggleBarcodeScanner() {
-  const wrap = document.getElementById('barcode-reader-wrap');
-  const btn = document.getElementById('barcode-toggle-btn');
-  if (!wrap || typeof Html5Qrcode === 'undefined') return;
-  if (isScannerRunning && html5QrCode) {
-    html5QrCode.stop().catch(() => {});
-    isScannerRunning = false;
-    wrap.classList.add('hidden');
-    if (btn) btn.textContent = '📷 เปิดกล้องสแกน';
-    return;
-  }
-  wrap.classList.remove('hidden');
-  if (btn) btn.textContent = '⏹️ ปิดกล้องสแกน';
-  html5QrCode = new Html5Qrcode('barcode-reader');
-  isScannerRunning = true;
-  html5QrCode.start(
-    { facingMode: 'environment' },
-    { fps: 10, qrbox: { width: 220, height: 120 } },
-    (decodedText) => {
-      playScanBeep();
-      const bcEl = document.getElementById('inv-barcode');
-      if (bcEl) { bcEl.value = decodedText; lookupBarcode(decodedText); }
-      toggleBarcodeScanner();
-    },
-    () => {}
-  ).catch(() => {
-    isScannerRunning = false;
-    wrap.classList.add('hidden');
-    if (btn) btn.textContent = '📷 เปิดกล้องสแกน';
-    showToast('เปิดกล้องสแกนไม่สำเร็จ', true);
-  });
-}
+      <!-- ==================== TAB: AUDIT LOG (ADMIN ONLY) ==================== -->
+      <section id="tab-audit" class="hidden space-y-4">
+        <div class="glass-card rounded-2xl p-6">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div>
+              <h2 class="font-heading font-bold text-xl text-slate-800">🔍 ประวัติการทำงานของ Admin (Audit Log)</h2>
+              <p class="text-xs text-slate-500">บันทึกย้อนหลังอัตโนมัติทุกครั้งที่มีการแก้ไข/ลบรายการ (ล่าสุด 200 รายการ)</p>
+            </div>
+            <input type="text" id="audit-search" oninput="renderAuditLogs()" placeholder="ค้นหาผู้ทำรายการ / การกระทำ / รายละเอียด..." class="w-full sm:w-72 px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-100 text-slate-600">
+                  <th class="p-3 rounded-tl-xl">วัน-เวลา</th>
+                  <th class="p-3">ผู้ดำเนินการ</th>
+                  <th class="p-3">การกระทำ</th>
+                  <th class="p-3">รายการเป้าหมาย</th>
+                  <th class="p-3 rounded-tr-xl">รายละเอียด</th>
+                </tr>
+              </thead>
+              <tbody id="audit-tbody" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
 
-function togglePosScanner() {
-  const wrap = document.getElementById('pos-scanner-wrap');
-  const btn = document.getElementById('pos-scanner-btn');
-  if (!wrap || typeof Html5Qrcode === 'undefined') return;
-  if (isPosScannerRunning && posQrCode) {
-    posQrCode.stop().catch(() => {});
-    isPosScannerRunning = false;
-    wrap.classList.add('hidden');
-    if (btn) btn.textContent = '📷 เปิดกล้องสแกนขาย';
-    return;
-  }
-  wrap.classList.remove('hidden');
-  if (btn) btn.textContent = '⏹️ ปิดกล้องสแกน';
-  posQrCode = new Html5Qrcode('pos-barcode-reader');
-  isPosScannerRunning = true;
-  posQrCode.start(
-    { facingMode: 'environment' },
-    { fps: 10, qrbox: { width: 220, height: 120 } },
-    (decodedText) => {
-      if (!posManualArmed && decodedText === posLastCode) return;
-      posManualArmed = false;
-      posLastCode = decodedText;
-      const found = getLatestInventoryProducts().find(p => p.barcode === decodedText);
-      if (found) {
-        playScanBeep();
-        addToPosCart(found.name);
-        const st = document.getElementById('pos-scan-status');
-        if (st) st.textContent = `เพิ่ม "${found.name}" แล้ว`;
-      }
-    },
-    () => {}
-  ).catch(() => {
-    isPosScannerRunning = false;
-    wrap.classList.add('hidden');
-    if (btn) btn.textContent = '📷 เปิดกล้องสแกนขาย';
-    showToast('เปิดกล้องสแกนไม่สำเร็จ', true);
-  });
-}
+      <!-- ==================== TAB: SHEETS / API (ADMIN ONLY) ==================== -->
+      <section id="tab-sheets" class="hidden max-w-2xl mx-auto">
+        <div class="glass-card rounded-2xl p-6 space-y-4">
+          <h2 class="font-heading font-bold text-xl text-slate-800">ตั้งค่า API (Cloudflare Worker)</h2>
+          <p class="text-sm text-slate-500">URL ของ Cloudflare Worker API ที่ใช้งานอยู่ในปัจจุบัน</p>
+          <input type="url" id="sheets-url-input" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none" />
+          <div class="flex gap-2">
+            <button onclick="saveSheetsUrl()" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium">บันทึก URL</button>
+            <button onclick="syncFromSheets(true)" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-medium">ทดสอบซิงค์ข้อมูล</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
 
-function triggerPosManualScan() {
-  posManualArmed = true;
-  posLastCode = '';
-  const st = document.getElementById('pos-scan-status');
-  if (st) st.textContent = 'พร้อมสแกนชิ้นถัดไป...';
-}
-
-// ==================== FORM LISTENERS: SHARES & USERS ====================
-const shareForm = document.getElementById('share-form');
-if (shareForm) {
-  shareForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const date = document.getElementById('share-date').value || todayStr();
-    const member = currentUser ? currentUser.username : document.getElementById('share-member').value.trim();
-    const qty = Number(document.getElementById('share-qty').value) || 0;
-    const pricePerShare = Number(document.getElementById('share-price').value) || 50;
-    const totalValue = qty * pricePerShare;
-    const note = (document.getElementById('share-note')?.value || '').trim();
-    if (qty <= 0) return;
-    const item = { date, member, shares: qty, pricePerShare, totalValue, note };
-    shares.push(item);
-    localStorage.setItem('coop_shares', JSON.stringify(shares));
-    const txItem = { date, member, type: 'income', category: 'ค่าหุ้น', amount: totalValue, note: `ซื้อหุ้น ${qty} หุ้น (${note})` };
-    transactions.push(txItem);
-    localStorage.setItem('coop_tx', JSON.stringify(transactions));
-    shareForm.reset();
-    document.getElementById('share-date').value = todayStr();
-    document.getElementById('share-member').value = member;
-    document.getElementById('share-price').value = String(pricePerShare);
-    calcShareTotal();
-    renderAll();
-    const ok1 = await sendToSheet({ action: 'share_add', ...item });
-    const ok2 = await sendToSheet({ action: 'tx_add', ...txItem });
-    if (ok1 && ok2) { showToast('บันทึกการซื้อหุ้นเรียบร้อยแล้ว'); await syncFromSheets(false); }
-  });
-}
-
-const userForm = document.getElementById('user-form');
-if (userForm) {
-  userForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const username = document.getElementById('new-username').value.trim().toLowerCase();
-    const password = document.getElementById('new-password').value;
-    const role = document.getElementById('new-role').value;
-    const isAdmin = document.getElementById('new-isadmin').value === 'true';
-    const ok = await sendToSheet({ action: 'user_add', username, password, displayName: username, role, isAdmin: String(isAdmin), isBanned: 'false' });
-    if (ok) { userForm.reset(); showToast(`เพิ่มผู้ใช้ "${username}" แล้ว`); await syncFromSheets(false); }
-  });
-}
-
-/**
- * สร้างรหัสบาร์โค้ดเฉพาะของสหกรณ์ชั้น 8 (ขึ้นต้นด้วย C8 + เลขเวลา 6 หลัก)
- */
-function generateCoopBarcode() {
-  const code = 'C8' + String(Date.now()).slice(-8);
-  const el = document.getElementById('inv-barcode');
-  if (el) {
-    el.value = code;
-    showToast(`สร้างรหัสบาร์โค้ด ${code} แล้ว`);
-  }
-}
-
-let currentPrintBarcode = { name: '', price: 0, code: '' };
-
-function openBarcodePrintModal(name, price, code) {
-  const finalCode = code || ('C8' + String(name).split('').reduce((a, c) => a + c.charCodeAt(0), 100000));
-  currentPrintBarcode = { name, price: Number(price) || 0, code: finalCode };
-  document.getElementById('bc-label-name').textContent = name;
-  document.getElementById('bc-label-price').textContent = fmtMoney(price);
-  if (typeof JsBarcode !== 'undefined') {
-    JsBarcode('#bc-label-svg', finalCode, {
-      format: 'CODE128',
-      width: 2,
-      height: 55,
-      displayValue: true,
-      fontSize: 13
-    });
-  }
-  document.getElementById('barcode-print-modal').classList.remove('hidden');
-}
-
-function closeBarcodePrintModal() {
-  const modal = document.getElementById('barcode-print-modal');
-  if (modal) modal.classList.add('hidden');
-}
-
-function printBarcodeLabels() {
-  const qty = Math.min(40, Math.max(1, Number(document.getElementById('bc-print-qty')?.value) || 4));
-  const svgHtml = document.getElementById('bc-label-svg')?.outerHTML || '';
-  const win = window.open('', '_blank', 'width=800,height=600');
-  if (!win) {
-    showToast('เบราว์เซอร์บล็อกหน้าต่างพิมพ์ กรุณาอนุญาต Pop-up', true);
-    return;
-  }
-  const labels = Array.from({ length: qty }).map(() => `
-    <div style="border:1px dashed #94a3b8;border-radius:10px;padding:12px;text-align:center;page-break-inside:avoid;">
-      <div style="font-weight:700;font-size:14px;color:#0f172a;">${currentPrintBarcode.name}</div>
-      <div style="font-weight:700;font-size:18px;color:#047857;margin:2px 0;">${fmtMoney(currentPrintBarcode.price)}</div>
-      <div style="display:flex;justify-content:center;">${svgHtml}</div>
-      <div style="font-size:9px;color:#64748b;">สหกรณ์ชั้น 8</div>
-    </div>
-  `).join('');
-  win.document.write(`<!DOCTYPE html><html lang="th"><head><meta charset="UTF-8"><title>พิมพ์ป้ายราคา - ${currentPrintBarcode.name}</title>
-    <style>body{font-family:'Noto Sans Thai',sans-serif;padding:16px;} .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;} @media print{button{display:none;}}</style>
-    </head><body><button onclick="window.print()" style="margin-bottom:12px;padding:8px 16px;background:#4f46e5;color:#fff;border:none;border-radius:8px;cursor:pointer;">🖨️ กดพิมพ์หน้านี้</button>
-    <div class="grid">${labels}</div></body></html>`);
-  win.document.close();
-}
-
-// ==================== SMART RESTOCK LIST (ใบสั่งซื้อของเข้าอัตโนมัติ) ====================
-let restockItems = [];
-
-function openRestockModal() {
-  const modal = document.getElementById('restock-modal');
-  if (!modal) return;
-  const lowProducts = getLatestInventoryProducts().filter(p => p.qtyleft <= 5);
-  restockItems = lowProducts.map(p => ({
-    name: p.name,
-    qtyleft: p.qtyleft,
-    cost: Number(p.cost) || 0,
-    buyQty: Math.max(1, 12 - Math.max(0, p.qtyleft)) // แนะนำให้ซื้อเติมจนครบ 12 ชิ้น
-  }));
-  renderRestockList();
-  modal.classList.remove('hidden');
-}
-
-function closeRestockModal() {
-  const modal = document.getElementById('restock-modal');
-  if (modal) modal.classList.add('hidden');
-}
-
-function renderRestockList() {
-  const tbody = document.getElementById('restock-tbody');
-  const badge = document.getElementById('restock-count-badge');
-  if (badge) badge.textContent = `${restockItems.length} รายการ`;
-  if (!tbody) return;
-  if (!restockItems.length) {
-    tbody.innerHTML = '<tr><td colspan="5" class="p-6 text-center text-emerald-700 font-medium">🎉 สินค้าทุกอย่างมีเพียงพอแล้ว (ไม่มีรายการคงเหลือ ≤ 5 ชิ้น)</td></tr>';
-    updateRestockTotal();
-    return;
-  }
-  tbody.innerHTML = restockItems.map((it, idx) => `
-    <tr class="hover:bg-slate-50">
-      <td class="p-3 font-medium text-slate-800">${it.name}</td>
-      <td class="p-3 text-right font-bold ${it.qtyleft <= 0 ? 'text-rose-600' : 'text-amber-600'}">${it.qtyleft}</td>
-      <td class="p-3 text-right text-slate-600">${fmtMoney(it.cost)}</td>
-      <td class="p-3 text-center">
-        <input type="number" min="0" value="${it.buyQty}" oninput="onRestockQtyChange(${idx}, this.value)" class="w-20 px-2 py-1 rounded-lg border border-slate-300 text-center font-semibold text-sm outline-none focus:ring-2 focus:ring-amber-500" />
-      </td>
-      <td class="p-3 text-right font-semibold text-emerald-700" id="restock-row-total-${idx}">${fmtMoney(it.buyQty * it.cost)}</td>
-    </tr>
-  `).join('');
-  updateRestockTotal();
-}
-
-function onRestockQtyChange(idx, val) {
-  if (!restockItems[idx]) return;
-  restockItems[idx].buyQty = Math.max(0, Number(val) || 0);
-  const cell = document.getElementById(`restock-row-total-${idx}`);
-  if (cell) cell.textContent = fmtMoney(restockItems[idx].buyQty * restockItems[idx].cost);
-  updateRestockTotal();
-}
-
-function updateRestockTotal() {
-  const total = restockItems.reduce((s, it) => s + (it.buyQty * it.cost), 0);
-  const el = document.getElementById('restock-total-budget');
-  if (el) el.textContent = fmtMoney(total);
-}
-
-function copyRestockList() {
-  const active = restockItems.filter(it => it.buyQty > 0);
-  if (!active.length) {
-    showToast('ไม่มีรายการที่ต้องซื้อ', true);
-    return;
-  }
-  const total = active.reduce((s, it) => s + (it.buyQty * it.cost), 0);
-  const lines = [
-    `🛍️ ใบสั่งซื้อของเข้า สหกรณ์ชั้น 8 (${todayStr()})`,
-    '--------------------------------',
-    ...active.map((it, i) => `${i + 1}. ${it.name} — ซื้อ ${it.buyQty} ชิ้น (เหลือ ${it.qtyleft}) ≈ ${fmtMoney(it.buyQty * it.cost)}`),
-    '--------------------------------',
-    `💰 งบประมาณรวมโดยประมาณ: ${fmtMoney(total)}`
-  ];
-  const text = lines.join('\n');
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text).then(() => {
-      showToast('คัดลอกรายการสั่งซื้อแล้ว ส่งเข้าแชทได้เลย!');
-    }).catch(() => showToast('คัดลอกไม่สำเร็จ กรุณาลองใหม่', true));
-  } else {
-    showToast('เบราว์เซอร์ไม่รองรับการคัดลอกอัตโนมัติ', true);
-  }
-}
-
-// Init
-(function init() {
-  const savedTheme = localStorage.getItem('coop_theme') || 'emerald';
-  setTheme(savedTheme);
-  if (currentUser) {
-    enterApp();
-  }
-  // ลงทะเบียน Service Worker เพื่อให้ติดตั้งเป็นแอป PWA บนมือถือ/iPad ได้
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch((err) => {
-      console.warn('SW register failed:', err);
-    });
-  }
-})();
+  <script src="app.js"></script>
+</body>
+</html>

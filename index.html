@@ -7,6 +7,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&family=Prompt:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -87,6 +88,32 @@
       </div>
       <div class="flex justify-end">
         <button type="button" onclick="closeAllTopProductsModal()" class="px-5 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-heading font-medium text-sm transition">ปิดหน้าต่าง</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal พิมพ์ป้ายราคา & บาร์โค้ด (Barcode Generator) -->
+  <div id="barcode-print-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+      <div class="text-center">
+        <h3 class="font-heading font-bold text-lg text-slate-800">🏷️ ป้ายราคา & บาร์โค้ดสหกรณ์</h3>
+        <p class="text-xs text-slate-500">สั่งพิมพ์ไปแปะที่กล่องสินค้าหรือชั้นวางได้เลย</p>
+      </div>
+      <div id="barcode-label-area" class="p-5 rounded-2xl bg-slate-50 border-2 border-dashed border-slate-300 text-center space-y-2">
+        <div id="bc-label-name" class="font-heading font-bold text-lg text-slate-800">ชื่อสินค้า</div>
+        <div id="bc-label-price" class="font-heading font-bold text-2xl text-emerald-700">฿0.00</div>
+        <div class="flex justify-center bg-white py-2 rounded-xl border border-slate-200">
+          <svg id="bc-label-svg"></svg>
+        </div>
+        <div class="text-[10px] text-slate-400">สหกรณ์ชั้น 8</div>
+      </div>
+      <div class="flex items-center justify-between gap-2 text-xs">
+        <label class="text-slate-600 font-medium">จำนวนป้ายที่จะพิมพ์:</label>
+        <input type="number" id="bc-print-qty" min="1" max="40" value="4" class="w-20 px-2.5 py-1.5 rounded-lg border border-slate-300 text-center font-semibold outline-none" />
+      </div>
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button type="button" onclick="closeBarcodePrintModal()" class="py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-heading font-medium text-sm transition">ปิด</button>
+        <button type="button" onclick="printBarcodeLabels()" class="py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-heading font-semibold text-sm shadow transition">🖨️ สั่งพิมพ์ป้าย</button>
       </div>
     </div>
   </div>
@@ -646,6 +673,15 @@
           </div>
         </div>
 
+        <!-- การ์ดแจ้งเตือนวันหมดอายุ (FEFO: เตือนภายใน 14 วัน / หมดอายุแล้ว) -->
+        <div id="inv-expiry-alert-card" class="hidden glass-card rounded-2xl p-4 border-l-4 border-rose-500 bg-rose-50/60">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <h3 class="font-heading font-bold text-sm text-rose-800">⚠️ แจ้งเตือนสินค้าใกล้หมดอายุ / หมดอายุแล้ว (เรียงตาม FEFO)</h3>
+            <span id="inv-expiry-alert-count" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">0 ล็อต</span>
+          </div>
+          <div id="inv-expiry-alert-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs"></div>
+        </div>
+
         <!-- Form & Summary -->
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div class="glass-card rounded-2xl p-6 lg:col-span-1">
@@ -653,13 +689,18 @@
             <form id="inv-form" class="space-y-3">
               <!-- ระบบสแกนบาร์โค้ด -->
               <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
                   <label class="text-xs font-semibold text-slate-700">รหัสบาร์โค้ด / SKU (รองรับเครื่องยิง)</label>
-                  <button type="button" id="barcode-toggle-btn" onclick="toggleBarcodeScanner()" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white transition">
-                    📷 เปิดกล้องสแกน
-                  </button>
+                  <div class="flex items-center gap-1.5">
+                    <button type="button" onclick="generateCoopBarcode()" class="px-2 py-1 rounded-lg text-[11px] font-medium bg-amber-100 hover:bg-amber-200 text-amber-800 transition">
+                      ✨ สร้างรหัส
+                    </button>
+                    <button type="button" id="barcode-toggle-btn" onclick="toggleBarcodeScanner()" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white transition">
+                      📷 เปิดกล้องสแกน
+                    </button>
+                  </div>
                 </div>
-                <input type="text" id="inv-barcode" oninput="lookupBarcode(this.value)" placeholder="ยิงบาร์โค้ด หรือกดปุ่มเปิดกล้อง" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm outline-none focus:ring-2 focus:ring-indigo-500" />
+                <input type="text" id="inv-barcode" oninput="lookupBarcode(this.value)" placeholder="ยิงบาร์โค้ด หรือกดสร้างรหัสอัตโนมัติ" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm outline-none focus:ring-2 focus:ring-indigo-500" />
                 <div id="barcode-reader-wrap" class="hidden pt-2">
                   <div id="barcode-reader" class="w-full rounded-lg overflow-hidden bg-black"></div>
                   <p class="text-[11px] text-slate-500 mt-1 text-center">ส่องบาร์โค้ดให้อยู่ในกรอบ ระบบจะดึงข้อมูลสินค้าให้อัตโนมัติ</p>
@@ -686,15 +727,9 @@
                   <option value="เครื่องเขียน">เครื่องเขียน</option>
                 </select>
               </div>
-              <div class="grid grid-cols-2 gap-3">
-                <div>
-                  <label class="block text-sm font-medium text-slate-700 mb-1">มูลค่ารวม (บาท)</label>
-                  <input type="number" step="0.01" min="0" id="inv-total-cost" oninput="calcInvUnitCost()" placeholder="เช่น 120" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm outline-none focus:ring-2 focus:ring-emerald-500" />
-                </div>
-                <div>
-                  <label class="block text-sm font-medium text-slate-700 mb-1">จำนวนชิ้น</label>
-                  <input type="number" min="1" id="inv-qty" oninput="calcInvUnitCost()" required placeholder="เช่น 12" class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-emerald-500" />
-                </div>
+              <div>
+                <label class="block text-sm font-medium text-slate-700 mb-1">📅 วันหมดอายุของล็อตนี้ (ไม่บังคับ)</label>
+                <input type="date" id="inv-expiry-date" class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-amber-500" />
               </div>
               <div class="grid grid-cols-2 gap-3">
                 <div>
@@ -738,7 +773,8 @@
                     <th class="p-3 text-right">ทุน/ชิ้น</th>
                     <th class="p-3 text-right">ราคาขาย</th>
                     <th class="p-3 text-right">มูลค่าทุน</th>
-                    <th class="p-3 text-center rounded-tr-xl">สถานะ</th>
+                    <th class="p-3 text-center">สถานะ / ล็อตหมดอายุ</th>
+                    <th class="p-3 text-center rounded-tr-xl">ป้าย</th>
                   </tr>
                 </thead>
                 <tbody id="inv-summary-tbody" class="divide-y divide-slate-200"></tbody>

@@ -713,6 +713,642 @@ async function deleteTx(index) {
 }
 
 /**
+ * เรนเดอร์ทุกหน้าหลักของแอป
+ */
+function renderAll() {
+  renderDashboard();
+  renderHistory();
+  renderShares();
+  renderInventory();
+  renderUsers();
+  renderPosCatalog();
+  renderPosCart();
+  renderPosDailySummary();
+}
+
+/**
+ * วาดหน้าแดชบอร์ด: KPI + กราฟเส้นการตลาด + กราฟแท่งหมวดหมู่ + กราฟสินค้ายอดนิยม + 5 รายการล่าสุด
+ */
+function renderDashboard() {
+  const totalInc = transactions.filter(t => t.type === 'income').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const totalExp = transactions.filter(t => t.type === 'expense').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const bal = totalInc - totalExp;
+  const margin = totalInc > 0 ? ((bal / totalInc) * 100) : 0;
+
+  const kpiInc = document.getElementById('kpi-income');
+  const kpiExp = document.getElementById('kpi-expense');
+  const kpiBal = document.getElementById('kpi-balance');
+  const kpiMargin = document.getElementById('kpi-margin');
+  if (kpiInc) kpiInc.textContent = fmtMoney(totalInc);
+  if (kpiExp) kpiExp.textContent = fmtMoney(totalExp);
+  if (kpiBal) kpiBal.textContent = fmtMoney(bal);
+  if (kpiMargin) kpiMargin.textContent = `อัตรากำไร ${margin.toFixed(1)}%`;
+
+  // กรองตามช่วงวันที่
+  const filter = document.getElementById('dashboard-date-filter')?.value || 'all';
+  const now = new Date();
+  const today = todayStr();
+  const filteredTx = transactions.filter(t => {
+    if (!t.date || filter === 'all') return true;
+    const d = new Date(t.date + 'T00:00:00');
+    if (filter === 'today') return t.date === today;
+    if (filter === 'week') {
+      const diff = (now - d) / (1000 * 60 * 60 * 24);
+      return diff >= 0 && diff <= 7;
+    }
+    if (filter === '7') return ((now - d) / (1000 * 60 * 60 * 24)) <= 7;
+    if (filter === '30') return ((now - d) / (1000 * 60 * 60 * 24)) <= 30;
+    if (filter === 'month') return t.date.slice(0, 7) === today.slice(0, 7);
+    if (filter === 'year') return t.date.slice(0, 4) === today.slice(0, 4);
+    return true;
+  });
+
+  // กราฟเส้นแนวโน้มการเงิน
+  const byDate = {};
+  filteredTx.forEach(t => {
+    const d = t.date || 'ไม่ระบุ';
+    if (!byDate[d]) byDate[d] = { inc: 0, exp: 0 };
+    if (t.type === 'income') byDate[d].inc += Number(t.amount) || 0;
+    else byDate[d].exp += Number(t.amount) || 0;
+  });
+  const dates = Object.keys(byDate).sort();
+  const mCtx = document.getElementById('marketingChart');
+  if (mCtx && typeof Chart !== 'undefined') {
+    if (marketingChart) marketingChart.destroy();
+    marketingChart = new Chart(mCtx, {
+      type: 'line',
+      data: {
+        labels: dates.length ? dates : ['ไม่มีข้อมูล'],
+        datasets: [
+          {
+            label: 'รายรับ',
+            data: dates.length ? dates.map(d => byDate[d].inc) : [0],
+            borderColor: '#059669',
+            backgroundColor: 'rgba(5,150,105,0.12)',
+            fill: true,
+            tension: 0.35
+          },
+          {
+            label: 'รายจ่าย',
+            data: dates.length ? dates.map(d => byDate[d].exp) : [0],
+            borderColor: '#e11d48',
+            backgroundColor: 'rgba(225,29,72,0.10)',
+            fill: true,
+            tension: 0.35
+          }
+        ]
+      },
+      options: { responsive: true, maintainAspectRatio: false }
+    });
+  }
+
+  // กราฟแท่งเปรียบเทียบตามหมวดหมู่
+  const byCat = {};
+  filteredTx.forEach(t => {
+    const c = t.category || 'อื่นๆ';
+    if (!byCat[c]) byCat[c] = { inc: 0, exp: 0 };
+    if (t.type === 'income') byCat[c].inc += Number(t.amount) || 0;
+    else byCat[c].exp += Number(t.amount) || 0;
+  });
+  const cats = Object.keys(byCat);
+  const cCtx = document.getElementById('categoryChart');
+  if (cCtx && typeof Chart !== 'undefined') {
+    if (categoryChart) categoryChart.destroy();
+    categoryChart = new Chart(cCtx, {
+      type: 'bar',
+      data: {
+        labels: cats.length ? cats : ['ไม่มีข้อมูล'],
+        datasets: [
+          { label: 'รายรับ', data: cats.length ? cats.map(c => byCat[c].inc) : [0], backgroundColor: '#10b981', borderRadius: 6 },
+          { label: 'รายจ่าย', data: cats.length ? cats.map(c => byCat[c].exp) : [0], backgroundColor: '#f43f5e', borderRadius: 6 }
+        ]
+      },
+      options: { responsive: true, maintainAspectRatio: false }
+    });
+  }
+
+  // รายการล่าสุด 5 รายการ
+  const recent = [...transactions].slice(-5).reverse();
+  const recentBody = document.getElementById('recent-tbody');
+  if (recentBody) {
+    recentBody.innerHTML = recent.length
+      ? recent.map(t => `
+        <tr class="hover:bg-slate-50">
+          <td class="p-3">${t.date || ''}</td>
+          <td class="p-3">${t.member || ''}</td>
+          <td class="p-3">${t.category || ''}</td>
+          <td class="p-3 text-right font-semibold ${t.type === 'income' ? 'text-emerald-700' : 'text-rose-600'}">${t.type === 'income' ? '+' : '-'}${fmtMoney(t.amount)}</td>
+          <td class="p-3 text-slate-500">${t.note || '-'}</td>
+        </tr>`).join('')
+      : '<tr><td colspan="5" class="p-4 text-center text-slate-400">ยังไม่มีรายการ</td></tr>';
+  }
+
+  renderTopProductsChart();
+}
+
+function getRankedProducts(filterType = 'all') {
+  const typeMap = {};
+  const soldMap = {};
+  inventory.forEach(it => {
+    const name = String(it.name || '').trim();
+    if (!name) return;
+    if (it.product_type) typeMap[name] = it.product_type;
+    const typeMatch = String(it.note || '').match(/\[TYPE:([^\]]+)\]/);
+    if (typeMatch && typeMatch[1]) typeMap[name] = typeMatch[1].trim();
+    const cat = String(it.category || '');
+    const qty = Number(it.qty) || 0;
+    if (cat.includes('ขายออก') || (qty < 0 && String(it.note || '').includes('POS'))) {
+      soldMap[name] = (soldMap[name] || 0) + Math.abs(qty);
+    }
+  });
+  let list = Object.keys(soldMap).map(name => ({ name, type: typeMap[name] || 'ไม่ระบุ', sold: soldMap[name] }));
+  if (filterType && filterType !== 'all') list = list.filter(p => p.type === filterType);
+  list.sort((a, b) => b.sold - a.sold);
+  return list;
+}
+
+function renderTopProductsChart() {
+  const ctx = document.getElementById('topProductsChart');
+  if (!ctx || typeof Chart === 'undefined') return;
+  const filterType = document.getElementById('top-products-filter')?.value || 'all';
+  const top10 = getRankedProducts(filterType).slice(0, 10);
+  if (topProductsChart) topProductsChart.destroy();
+  topProductsChart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: top10.length ? top10.map(p => p.name) : ['ยังไม่มีข้อมูลการขาย'],
+      datasets: [{ label: 'จำนวนที่ขายได้ (ชิ้น)', data: top10.length ? top10.map(p => p.sold) : [0], backgroundColor: '#059669', borderRadius: 6 }]
+    },
+    options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } }
+  });
+}
+
+function openAllTopProductsModal() {
+  const modal = document.getElementById('top-products-modal');
+  const mainFilter = document.getElementById('top-products-filter')?.value || 'all';
+  const modalFilter = document.getElementById('top-products-modal-filter');
+  if (modalFilter) modalFilter.value = mainFilter;
+  renderAllTopProductsTable();
+  if (modal) modal.classList.remove('hidden');
+}
+
+function closeAllTopProductsModal() {
+  const modal = document.getElementById('top-products-modal');
+  if (modal) modal.classList.add('hidden');
+}
+
+function renderAllTopProductsTable() {
+  const tbody = document.getElementById('top-products-modal-tbody');
+  if (!tbody) return;
+  const filterType = document.getElementById('top-products-modal-filter')?.value || 'all';
+  const list = getRankedProducts(filterType);
+  tbody.innerHTML = list.length
+    ? list.map((p, idx) => `
+      <tr class="hover:bg-slate-50">
+        <td class="p-3 text-center font-heading font-bold text-slate-700">${idx + 1}</td>
+        <td class="p-3 font-medium text-slate-800">${p.name}</td>
+        <td class="p-3"><span class="px-2 py-0.5 rounded-full text-xs ${p.type === 'เครื่องเขียน' ? 'bg-sky-50 text-sky-700 border border-sky-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}">${p.type}</span></td>
+        <td class="p-3 text-right font-heading font-bold text-emerald-700">${p.sold.toLocaleString()}</td>
+      </tr>`).join('')
+    : '<tr><td colspan="4" class="p-6 text-center text-slate-400">ยังไม่มีข้อมูลการขายในหมวดนี้</td></tr>';
+}
+
+function renderHistory() {
+  const tbody = document.getElementById('history-tbody');
+  if (!tbody) return;
+  const q = (document.getElementById('history-search')?.value || '').trim().toLowerCase();
+  const isAdmin = canEditDelete();
+  const rows = transactions.map((t, i) => ({ t, i })).filter(({ t }) => {
+    if (!q) return true;
+    return `${t.date || ''} ${t.member || ''} ${t.category || ''} ${t.note || ''}`.toLowerCase().includes(q);
+  }).reverse();
+  tbody.innerHTML = rows.length
+    ? rows.map(({ t, i }) => `
+      <tr class="hover:bg-slate-50">
+        <td class="p-3 whitespace-nowrap">${t.date || ''}</td>
+        <td class="p-3">${t.member || ''}</td>
+        <td class="p-3">${t.category || ''}</td>
+        <td class="p-3 text-right font-semibold ${t.type === 'income' ? 'text-emerald-700' : 'text-rose-600'}">${t.type === 'income' ? '+' : '-'}${fmtMoney(t.amount)}</td>
+        <td class="p-3 text-slate-500">${t.note || '-'}</td>
+        <td class="p-3 text-center whitespace-nowrap">
+          ${isAdmin ? `<button onclick="editTx(${i})" class="px-2 py-1 text-xs rounded-lg bg-amber-100 text-amber-800 hover:bg-amber-200 mr-1">แก้ไข</button><button onclick="deleteTx(${i})" class="px-2 py-1 text-xs rounded-lg bg-rose-100 text-rose-700 hover:bg-rose-200">ลบ</button>` : '-'}
+        </td>
+      </tr>`).join('')
+    : '<tr><td colspan="6" class="p-6 text-center text-slate-400">ไม่พบรายการ</td></tr>';
+}
+
+// ==================== SHARES ====================
+function calcShareTotal() {
+  const qty = Number(document.getElementById('share-qty')?.value) || 0;
+  const price = Number(document.getElementById('share-price')?.value) || 0;
+  const el = document.getElementById('share-total-preview');
+  if (el) el.textContent = fmtMoney(qty * price);
+}
+
+function renderShares() {
+  const totalQty = shares.reduce((s, r) => s + (Number(r.shares) || 0), 0);
+  const totalVal = shares.reduce((s, r) => s + (Number(r.totalValue) || 0), 0);
+  const byMember = {};
+  shares.forEach(r => {
+    const m = String(r.member || 'ไม่ระบุ').trim();
+    byMember[m] = (byMember[m] || 0) + (Number(r.shares) || 0);
+  });
+  const members = Object.keys(byMember);
+  const qEl = document.getElementById('share-kpi-qty');
+  const vEl = document.getElementById('share-kpi-value');
+  const mEl = document.getElementById('share-kpi-members');
+  if (qEl) qEl.textContent = `${totalQty.toLocaleString()} หุ้น`;
+  if (vEl) vEl.textContent = fmtMoney(totalVal);
+  if (mEl) mEl.textContent = `${members.length} คน`;
+
+  const sCtx = document.getElementById('shareChart');
+  if (sCtx && typeof Chart !== 'undefined') {
+    if (shareChart) shareChart.destroy();
+    shareChart = new Chart(sCtx, {
+      type: 'doughnut',
+      data: {
+        labels: members.length ? members : ['ยังไม่มีหุ้น'],
+        datasets: [{ data: members.length ? members.map(m => byMember[m]) : [1], backgroundColor: ['#059669', '#0284c7', '#6366f1', '#f59e0b', '#e11d48', '#14b8a6'] }]
+      },
+      options: { responsive: true, maintainAspectRatio: false }
+    });
+  }
+
+  const tbody = document.getElementById('share-history-tbody');
+  if (!tbody) return;
+  const q = (document.getElementById('share-history-search')?.value || '').trim().toLowerCase();
+  const isAdmin = canEditDelete();
+  const rows = shares.map((r, i) => ({ r, i })).filter(({ r }) => {
+    if (!q) return true;
+    return `${r.date || ''} ${r.member || ''} ${r.note || ''}`.toLowerCase().includes(q);
+  }).reverse();
+  tbody.innerHTML = rows.length
+    ? rows.map(({ r, i }) => `
+      <tr class="hover:bg-slate-50">
+        <td class="p-3">${r.date || ''}</td>
+        <td class="p-3 font-medium">${r.member || ''}</td>
+        <td class="p-3 text-right">${Number(r.shares) || 0}</td>
+        <td class="p-3 text-right">${fmtMoney(r.pricePerShare)}</td>
+        <td class="p-3 text-right font-semibold text-emerald-700">${fmtMoney(r.totalValue)}</td>
+        <td class="p-3 text-slate-500">${r.note || '-'}</td>
+        <td class="p-3 text-center whitespace-nowrap">
+          ${isAdmin ? `<button onclick="deleteShare(${i})" class="px-2 py-1 text-xs rounded-lg bg-rose-100 text-rose-700 hover:bg-rose-200">ลบ</button>` : '-'}
+        </td>
+      </tr>`).join('')
+    : '<tr><td colspan="7" class="p-6 text-center text-slate-400">ยังไม่มีประวัติการซื้อหุ้น</td></tr>';
+}
+
+async function deleteShare(index) {
+  if (!canEditDelete()) return;
+  const r = shares[index];
+  if (!r) return;
+  const ok = await confirmActionModal('ยืนยันลบหุ้น', `ต้องการลบรายการหุ้นของ "${r.member}" จำนวน ${r.shares} หุ้น ใช่หรือไม่?`);
+  if (!ok) return;
+  shares.splice(index, 1);
+  localStorage.setItem('coop_shares', JSON.stringify(shares));
+  renderAll();
+  const res = await sendToSheet({ action: 'share_delete', id: r.id ?? '', rowIndex: index });
+  if (res) { showToast('ลบรายการหุ้นแล้ว'); await syncFromSheets(false); }
+}
+
+// ==================== INVENTORY & COST CALC ====================
+function calcInvUnitCost() {
+  const totalCost = Number(document.getElementById('inv-total-cost')?.value) || 0;
+  const qty = Number(document.getElementById('inv-qty')?.value) || 0;
+  const costEl = document.getElementById('inv-cost');
+  if (costEl && totalCost > 0 && qty > 0) {
+    costEl.value = (totalCost / qty).toFixed(2);
+  }
+  calcInvProfit();
+}
+
+function calcInvProfit() {
+  const cost = Number(document.getElementById('inv-cost')?.value) || 0;
+  const price = Number(document.getElementById('inv-price')?.value) || 0;
+  const profit = price - cost;
+  const pct = cost > 0 ? ((profit / cost) * 100) : 0;
+  const el = document.getElementById('inv-profit-preview');
+  if (el) {
+    el.textContent = `${fmtMoney(profit)} (${pct.toFixed(1)}%)`;
+    el.className = `text-base font-heading font-bold ${profit >= 0 ? 'text-emerald-700' : 'text-rose-600'}`;
+  }
+}
+
+function updateInvPrevQty() {
+  const name = (document.getElementById('inv-name')?.value || '').trim();
+  const hint = document.getElementById('inv-prev-hint');
+  if (!hint) return;
+  if (!name) { hint.textContent = 'ยอดคงเหลือล่าสุดในระบบ: -'; return; }
+  let last = null;
+  for (let i = inventory.length - 1; i >= 0; i--) {
+    if (String(inventory[i].name || '').trim() === name) { last = inventory[i]; break; }
+  }
+  hint.textContent = last ? `ยอดคงเหลือล่าสุดในระบบ: ${last.qtyleft} ชิ้น (ทุน ${fmtMoney(last.cost)} / ขาย ${fmtMoney(last.price)})` : 'สินค้าใหม่ (ยังไม่เคยมีในระบบ)';
+  if (last) {
+    const costEl = document.getElementById('inv-cost');
+    const priceEl = document.getElementById('inv-price');
+    const bcEl = document.getElementById('inv-barcode');
+    if (costEl && !(Number(document.getElementById('inv-total-cost')?.value) > 0)) costEl.value = last.cost || 0;
+    if (priceEl && !(Number(priceEl.value) > 0)) priceEl.value = last.price || 0;
+    if (bcEl && !bcEl.value && last.barcode) bcEl.value = last.barcode;
+    calcInvProfit();
+  }
+}
+
+function lookupBarcode(code) {
+  const c = String(code || '').trim();
+  if (!c) return;
+  const found = [...inventory].reverse().find(it => String(it.barcode || '').trim() === c);
+  if (found) {
+    document.getElementById('inv-name').value = found.name || '';
+    document.getElementById('inv-cost').value = found.cost || 0;
+    document.getElementById('inv-price').value = found.price || 0;
+    if (found.product_type && document.getElementById('inv-product-type')) {
+      document.getElementById('inv-product-type').value = found.product_type;
+    }
+    updateInvPrevQty();
+    calcInvProfit();
+  }
+}
+
+const invForm = document.getElementById('inv-form');
+if (invForm) {
+  invForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = document.getElementById('inv-name').value.trim();
+    const category = document.getElementById('inv-category').value;
+    const rawQty = Math.abs(Number(document.getElementById('inv-qty').value) || 0);
+    const qtyDelta = category.includes('(-)') ? -rawQty : rawQty;
+    const cost = Number(document.getElementById('inv-cost').value) || 0;
+    const price = Number(document.getElementById('inv-price').value) || 0;
+    const barcode = (document.getElementById('inv-barcode')?.value || '').trim();
+    const product_type = document.getElementById('inv-product-type')?.value || 'อาหาร/ขนม';
+    const expiry_date = document.getElementById('inv-expiry-date')?.value || '';
+    const note = (document.getElementById('inv-note')?.value || '').trim();
+    const timestamp = new Date().toISOString().replace('T', ' ').slice(0, 19);
+
+    if (editingInvIndex !== null) {
+      if (!canEditDelete()) { showToast('เฉพาะ Admin เท่านั้นที่แก้ไขได้', true); return; }
+      const idx = editingInvIndex;
+      const oldItem = inventory[idx] || {};
+      const updated = { ...oldItem, name, category, qty: qtyDelta, qtyleft: oldItem.qtyleft ?? qtyDelta, cost, price, barcode, product_type, note };
+      inventory[idx] = updated;
+      localStorage.setItem('coop_inventory', JSON.stringify(inventory));
+      cancelEditInv();
+      renderAll();
+      const ok = await sendToSheet({ action: 'inv_update', id: oldItem.id ?? '', rowIndex: idx, timestamp: oldItem.timestamp || timestamp, name, category, qty: qtyDelta, qtyleft: updated.qtyleft, cost, price, barcode, product_type, note });
+      if (ok) { showToast('แก้ไขรายการคลังสินค้าแล้ว'); await syncFromSheets(false); }
+      return;
+    }
+
+    // คำนวณยอดคงเหลือล่าสุด
+    let prevLeft = 0;
+    for (let i = inventory.length - 1; i >= 0; i--) {
+      if (String(inventory[i].name || '').trim() === name) { prevLeft = Number(inventory[i].qtyleft) || 0; break; }
+    }
+    const qtyleft = prevLeft + qtyDelta;
+
+    const item = { timestamp, name, category, qty: qtyDelta, qtyleft, cost, price, barcode, product_type, note };
+    inventory.push(item);
+    localStorage.setItem('coop_inventory', JSON.stringify(inventory));
+
+    // บันทึกรายจ่ายซื้อสินค้าเข้าร้านอัตโนมัติ (เฉพาะสินค้าเข้าที่มีต้นทุน)
+    const totalCostInput = Number(document.getElementById('inv-total-cost')?.value) || (rawQty * cost);
+    let txOk = true;
+    if (qtyDelta > 0 && totalCostInput > 0) {
+      const txItem = {
+        date: todayStr(),
+        member: currentUser ? currentUser.username : 'system',
+        type: 'expense',
+        category: 'ซื้อสินค้าเข้าร้าน',
+        amount: Number(totalCostInput.toFixed(2)),
+        note: `คลังสินค้า: ${name} x${rawQty}${expiry_date ? ' (หมดอายุ ' + expiry_date + ')' : ''}`
+      };
+      transactions.push(txItem);
+      localStorage.setItem('coop_tx', JSON.stringify(transactions));
+      txOk = await sendToSheet({ action: 'tx_add', ...txItem });
+    }
+
+    invForm.reset();
+    document.getElementById('inv-cost').value = '0';
+    document.getElementById('inv-price').value = '0';
+    calcInvProfit();
+    updateInvPrevQty();
+    renderAll();
+
+    const ok = await sendToSheet({ action: 'inv_add', timestamp, name, category, qty: qtyDelta, qtyleft, cost, price, barcode, product_type, expiry_date, note });
+    if (ok && txOk) {
+      showToast('บันทึกคลังสินค้าขึ้นฐานข้อมูลแล้ว');
+      await syncFromSheets(false);
+    }
+  });
+}
+
+function editInv(index) {
+  if (!canEditDelete()) { showToast('เฉพาะ Admin เท่านั้นที่แก้ไขได้', true); return; }
+  const it = inventory[index];
+  if (!it) return;
+  editingInvIndex = index;
+  document.getElementById('inv-name').value = it.name || '';
+  document.getElementById('inv-category').value = it.category || 'สินค้าเข้า (+)';
+  document.getElementById('inv-qty').value = Math.abs(Number(it.qty) || 0);
+  document.getElementById('inv-cost').value = it.cost || 0;
+  document.getElementById('inv-price').value = it.price || 0;
+  if (document.getElementById('inv-barcode')) document.getElementById('inv-barcode').value = it.barcode || '';
+  if (document.getElementById('inv-product-type')) document.getElementById('inv-product-type').value = it.product_type || 'อาหาร/ขนม';
+  if (document.getElementById('inv-note')) document.getElementById('inv-note').value = it.note || '';
+  document.getElementById('inv-submit-btn').textContent = 'บันทึกการแก้ไขคลังสินค้า';
+  document.getElementById('inv-cancel-edit-btn').classList.remove('hidden');
+  calcInvProfit();
+  switchTab('inventory');
+}
+
+function cancelEditInv() {
+  editingInvIndex = null;
+  if (invForm) invForm.reset();
+  document.getElementById('inv-cost').value = '0';
+  document.getElementById('inv-price').value = '0';
+  document.getElementById('inv-submit-btn').textContent = 'บันทึกคลังสินค้า';
+  document.getElementById('inv-cancel-edit-btn').classList.add('hidden');
+  calcInvProfit();
+}
+
+async function deleteInv(index) {
+  if (!canEditDelete()) return;
+  const it = inventory[index];
+  if (!it) return;
+  const ok = await confirmActionModal('ยืนยันลบรายการคลังสินค้า', `ต้องการลบ "${it.name}" (${it.qty}) ใช่หรือไม่?`);
+  if (!ok) return;
+  inventory.splice(index, 1);
+  localStorage.setItem('coop_inventory', JSON.stringify(inventory));
+  renderAll();
+  const res = await sendToSheet({ action: 'inv_delete', id: it.id ?? '', rowIndex: index });
+  if (res) { showToast('ลบรายการคลังสินค้าแล้ว'); await syncFromSheets(false); }
+}
+
+function renderInventory() {
+  const latest = {};
+  inventory.forEach(it => {
+    const name = String(it.name || '').trim();
+    if (!name) return;
+    latest[name] = {
+      name,
+      qtyleft: Number(it.qtyleft) || 0,
+      cost: Number(it.cost) || 0,
+      price: Number(it.price) || 0,
+      barcode: it.barcode || '',
+      product_type: it.product_type || 'อาหาร/ขนม'
+    };
+  });
+  const items = Object.values(latest);
+  const lowCount = items.filter(x => x.qtyleft <= 5).length;
+  const totalCost = items.reduce((s, x) => s + (Math.max(0, x.qtyleft) * x.cost), 0);
+  const totalProfit = items.reduce((s, x) => s + (Math.max(0, x.qtyleft) * (x.price - x.cost)), 0);
+
+  if (document.getElementById('inv-kpi-sku')) document.getElementById('inv-kpi-sku').textContent = items.length;
+  if (document.getElementById('inv-kpi-low')) document.getElementById('inv-kpi-low').textContent = lowCount;
+  if (document.getElementById('inv-kpi-cost')) document.getElementById('inv-kpi-cost').textContent = fmtMoney(totalCost);
+  if (document.getElementById('inv-kpi-profit')) document.getElementById('inv-kpi-profit').textContent = fmtMoney(totalProfit);
+
+  const datalist = document.getElementById('inv-name-list');
+  if (datalist) datalist.innerHTML = items.map(x => `<option value="${x.name}"></option>`).join('');
+
+  // แจ้งเตือนล็อตใกล้หมดอายุ (ภายใน 14 วัน)
+  const alertCard = document.getElementById('inv-expiry-alert-card');
+  const alertList = document.getElementById('inv-expiry-alert-list');
+  const alertCount = document.getElementById('inv-expiry-alert-count');
+  if (alertCard && alertList) {
+    const nowMs = Date.now();
+    const soon = inventoryLots.filter(l => {
+      if ((Number(l.qty_remaining) || 0) <= 0 || !l.expiry_date) return false;
+      const days = (new Date(l.expiry_date + 'T00:00:00') - nowMs) / (1000 * 60 * 60 * 24);
+      return days <= 14;
+    });
+    if (soon.length > 0) {
+      alertCard.classList.remove('hidden');
+      if (alertCount) alertCount.textContent = `${soon.length} ล็อต`;
+      alertList.innerHTML = soon.map(l => {
+        const days = Math.ceil((new Date(l.expiry_date + 'T00:00:00') - nowMs) / (1000 * 60 * 60 * 24));
+        const badge = days < 0 ? 'หมดอายุแล้ว!' : `อีก ${days} วัน`;
+        return `<div class="p-2 rounded-xl bg-white border border-rose-200 flex justify-between items-center"><div><div class="font-semibold text-slate-800">${l.name}</div><div class="text-[10px] text-slate-500">หมดอายุ ${l.expiry_date} • เหลือ ${l.qty_remaining}</div></div><span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-semibold text-[10px]">${badge}</span></div>`;
+      }).join('');
+    } else {
+      alertCard.classList.add('hidden');
+    }
+  }
+
+  const sumBody = document.getElementById('inv-summary-tbody');
+  if (sumBody) {
+    const q = (document.getElementById('inv-search')?.value || '').trim().toLowerCase();
+    const shown = items.filter(x => !q || x.name.toLowerCase().includes(q));
+    sumBody.innerHTML = shown.length
+      ? shown.map(x => {
+        const lots = inventoryLots.filter(l => l.name === x.name && (Number(l.qty_remaining) || 0) > 0);
+        const lotText = lots.length ? `<div class="text-[10px] text-amber-700 mt-0.5">หมดอายุเร็วสุด: ${lots[0].expiry_date} (${lots[0].qty_remaining})</div>` : '';
+        return `<tr class="hover:bg-slate-50">
+          <td class="p-3 font-medium text-slate-800">${x.name}${x.barcode ? `<div class="text-[10px] text-slate-400">${x.barcode}</div>` : ''}</td>
+          <td class="p-3 text-right font-bold ${x.qtyleft <= 5 ? 'text-rose-600' : 'text-emerald-700'}">${x.qtyleft}</td>
+          <td class="p-3 text-right">${fmtMoney(x.cost)}</td>
+          <td class="p-3 text-right">${fmtMoney(x.price)}</td>
+          <td class="p-3 text-right">${fmtMoney(Math.max(0, x.qtyleft) * x.cost)}</td>
+          <td class="p-3 text-center"><span class="px-2 py-0.5 rounded-full text-xs ${x.qtyleft <= 0 ? 'bg-rose-100 text-rose-700' : x.qtyleft <= 5 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-700'}">${x.qtyleft <= 0 ? 'หมด' : x.qtyleft <= 5 ? 'ใกล้หมด' : 'ปกติ'}</span>${lotText}</td>
+          <td class="p-3 text-center"><button type="button" onclick="openBarcodePrintModal('${x.name.replace(/'/g, "\\'")}', ${x.price}, '${x.barcode}')" class="px-2 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs">🏷️ พิมพ์</button></td>
+        </tr>`;
+      }).join('')
+      : '<tr><td colspan="7" class="p-6 text-center text-slate-400">ยังไม่มีสินค้าในคลัง</td></tr>';
+  }
+
+  const histBody = document.getElementById('inv-history-tbody');
+  if (histBody) {
+    const q = (document.getElementById('inv-history-search')?.value || '').trim().toLowerCase();
+    const isAdmin = canEditDelete();
+    const rows = inventory.map((it, i) => ({ it, i })).filter(({ it }) => {
+      if (!q) return true;
+      return `${it.timestamp || ''} ${it.name || ''} ${it.category || ''} ${it.note || ''}`.toLowerCase().includes(q);
+    }).reverse();
+    histBody.innerHTML = rows.length
+      ? rows.map(({ it, i }) => `
+        <tr class="hover:bg-slate-50">
+          <td class="p-3 whitespace-nowrap text-xs text-slate-500">${it.timestamp || ''}</td>
+          <td class="p-3 font-medium">${it.name || ''}</td>
+          <td class="p-3">${it.category || ''}</td>
+          <td class="p-3 text-right font-semibold ${(Number(it.qty) || 0) >= 0 ? 'text-emerald-700' : 'text-rose-600'}">${(Number(it.qty) || 0) >= 0 ? '+' : ''}${it.qty}</td>
+          <td class="p-3 text-right font-bold">${it.qtyleft}</td>
+          <td class="p-3 text-slate-500">${it.note || '-'}</td>
+          <td class="p-3 text-center whitespace-nowrap">
+            ${isAdmin ? `<button onclick="editInv(${i})" class="px-2 py-1 text-xs rounded-lg bg-amber-100 text-amber-800 hover:bg-amber-200 mr-1">แก้ไข</button><button onclick="deleteInv(${i})" class="px-2 py-1 text-xs rounded-lg bg-rose-100 text-rose-700 hover:bg-rose-200">ลบ</button>` : '-'}
+          </td>
+        </tr>`).join('')
+      : '<tr><td colspan="7" class="p-6 text-center text-slate-400">ยังไม่มีประวัติคลังสินค้า</td></tr>';
+  }
+}
+
+// ==================== USERS ====================
+function renderUsers() {
+  const tbody = document.getElementById('users-tbody');
+  if (!tbody) return;
+  tbody.innerHTML = users.length
+    ? users.map(u => `
+      <tr class="hover:bg-slate-50">
+        <td class="p-3 font-medium">${u.username}</td>
+        <td class="p-3">${u.role || '-'}</td>
+        <td class="p-3">${u.isAdmin ? '<span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-xs">Admin</span>' : 'สมาชิก'}</td>
+        <td class="p-3">${u.isBanned ? '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-xs">รออนุมัติ/ระงับ</span>' : '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-xs">ใช้งานได้</span>'}</td>
+        <td class="p-3 text-center whitespace-nowrap">
+          <button onclick="toggleBanUser('${u.username}', ${!u.isBanned})" class="px-2 py-1 text-xs rounded-lg bg-sky-100 text-sky-700 hover:bg-sky-200 mr-1">${u.isBanned ? 'อนุมัติ/ปลด' : 'ระงับ'}</button>
+          <button onclick="deleteUser('${u.username}')" class="px-2 py-1 text-xs rounded-lg bg-rose-100 text-rose-700 hover:bg-rose-200">ลบ</button>
+        </td>
+      </tr>`).join('')
+    : '<tr><td colspan="5" class="p-4 text-center text-slate-400">ไม่มีรายชื่อผู้ใช้</td></tr>';
+}
+
+async function toggleBanUser(username, banned) {
+  const ok = await sendToSheet({ action: 'user_ban', username, banned: String(banned) });
+  if (ok) { showToast('อัปเดตสถานะผู้ใช้แล้ว'); await syncFromSheets(false); }
+}
+
+async function deleteUser(username) {
+  const okConfirm = await confirmActionModal('ยืนยันลบผู้ใช้', `ต้องการลบบัญชี "${username}" ใช่หรือไม่?`);
+  if (!okConfirm) return;
+  const ok = await sendToSheet({ action: 'user_delete', username });
+  if (ok) { showToast('ลบบัญชีผู้ใช้แล้ว'); await syncFromSheets(false); }
+}
+
+function saveSheetsUrl() {
+  const val = (document.getElementById('sheets-url-input')?.value || '').trim();
+  if (!val) return;
+  sheetsUrl = val;
+  localStorage.setItem('coop_sheets_url', sheetsUrl);
+  showToast('บันทึก URL เรียบร้อยแล้ว');
+}
+
+// ==================== POS SUMMARY ====================
+function savePosStartingCash(val) {
+  posStartingCash = Number(val) || 0;
+  localStorage.setItem('coop_pos_starting_cash_' + todayStr(), String(posStartingCash));
+  renderPosDailySummary();
+}
+
+function renderPosDailySummary() {
+  const today = todayStr();
+  const dateEl = document.getElementById('pos-daily-date');
+  if (dateEl) dateEl.textContent = today;
+  const startEl = document.getElementById('pos-starting-cash');
+  if (startEl && document.activeElement !== startEl) startEl.value = posStartingCash || '';
+
+  const posToday = transactions.filter(t => t.date === today && t.type === 'income' && String(t.note || '').includes('POS:'));
+  const total = posToday.reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const transfer = posToday.filter(t => String(t.note || '').includes('โอน') || t.payment_method === 'transfer').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const cash = total - transfer;
+
+  if (document.getElementById('pos-daily-bills')) document.getElementById('pos-daily-bills').textContent = `${posToday.length} บิล`;
+  if (document.getElementById('pos-daily-total')) document.getElementById('pos-daily-total').textContent = fmtMoney(total);
+  if (document.getElementById('pos-daily-cash')) document.getElementById('pos-daily-cash').textContent = fmtMoney(cash);
+  if (document.getElementById('pos-daily-transfer')) document.getElementById('pos-daily-transfer').textContent = fmtMoney(transfer);
+  if (document.getElementById('pos-daily-drawer-total')) document.getElementById('pos-daily-drawer-total').textContent = fmtMoney(cash + posStartingCash);
+}
+
+/**
  * สร้างรหัสบาร์โค้ดเฉพาะของสหกรณ์ชั้น 8 (ขึ้นต้นด้วย C8 + เลขเวลา 6 หลัก)
  */
 function generateCoopBarcode() {

@@ -1,5 +1,4 @@
 const DEFAULT_SHEETS_URL = 'https://coop8-api.p02365.workers.dev';
-const INVITE_CODE = 'PPTN_22';
 const PROMPTPAY_ID = '0812345678'; // เปลี่ยนเป็นเบอร์พร้อมเพย์จริงของสหกรณ์ได้ที่นี่
 
 /**
@@ -423,27 +422,27 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
   }
 
   const defaultAdmins = [
-    { username: 'ธีโอ', password: '135797531', displayName: 'ธีโอ', role: 'ฝ่ายการเงินและบัญชี', isAdmin: true, isBanned: false },
-    { username: 'ภูเขา', password: '135797531', displayName: 'ภูเขา', role: 'ฝ่ายการเงินและบัญชี', isAdmin: true, isBanned: false },
-    { username: 'แดเนียล', password: '135797531', displayName: 'แดเนียล', role: 'ฝ่ายการเงินและบัญชี', isAdmin: true, isBanned: false },
-    { username: 'พริษฐ์', password: '135797531', displayName: 'พริษฐ์', role: 'ฝ่ายจัดซื้อและคลังสินค้า', isAdmin: true, isBanned: false }
-  ];
+// Login (เช็กรหัสผ่านที่ Cloudflare Worker แทนหน้าบ้าน)
+document.getElementById('login-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const username = document.getElementById('login-username').value.trim().toLowerCase();
+  const password = document.getElementById('login-password').value;
 
-  const pool = [...users, ...defaultAdmins];
-  const found = pool.find(u => String(u.username).trim().toLowerCase() === username && String(u.password) === password);
-
-  if (!found) {
-    showToast('ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง', true);
-    return;
+  try {
+    const qs = new URLSearchParams({ action: 'login', username, password }).toString();
+    const res = await fetch(`${sheetsUrl}?${qs}`, { method: 'GET' });
+    const data = await res.json();
+    if (!res.ok || data.status !== 'ok' || !data.user) {
+      showToast(data.message || 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง', true);
+      return;
+    }
+    currentUser = data.user;
+    localStorage.setItem('coop_user', JSON.stringify(currentUser));
+    enterApp();
+  } catch (err) {
+    console.error(err);
+    showToast('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เข้าสู่ระบบได้', true);
   }
-  if (found.isBanned) {
-    showToast('บัญชีนี้กำลังรออนุมัติจาก Admin หรือถูกระงับการใช้งาน', true);
-    return;
-  }
-
-  currentUser = found;
-  localStorage.setItem('coop_user', JSON.stringify(currentUser));
-  enterApp();
 });
 
 function switchAuthTab(mode) {
@@ -461,16 +460,15 @@ function switchAuthTab(mode) {
 // Register (สร้างบัญชีใหม่ - ต้องใช้ Invite Code + รอ Admin อนุมัติ)
 document.getElementById('register-form').addEventListener('submit', async (e) => {
   e.preventDefault();
+// Register (ส่งคำขอไปเช็ก INVITE_CODE ที่ Cloudflare Worker)
+document.getElementById('register-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
   const inviteInput = (document.getElementById('reg-invite')?.value || '').trim();
   const username = document.getElementById('reg-username').value.trim().toLowerCase();
   const role = document.getElementById('reg-role').value;
   const password = document.getElementById('reg-password').value;
   const confirmPwd = document.getElementById('reg-confirm').value;
 
-  if (inviteInput !== INVITE_CODE) {
-    showToast('รหัสเข้าร่วมสหกรณ์ไม่ถูกต้อง', true);
-    return;
-  }
   if (!username || !password) {
     showToast('กรุณากรอกข้อมูลให้ครบถ้วน', true);
     return;
@@ -480,26 +478,27 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
     return;
   }
 
-  const defaultAdmins = ['ธีโอ', 'ภูเขา', 'แดเนียล', 'พริษฐ์'];
-  const exists = defaultAdmins.includes(username) || users.some(u => String(u.username).trim().toLowerCase() === username);
-  if (exists) {
-    showToast('มีชื่อผู้ใช้นี้อยู่ในระบบแล้ว', true);
-    return;
-  }
-
-  const newUser = { username, password, displayName: username, role, isAdmin: false, isBanned: true };
-  users.push(newUser);
-  localStorage.setItem('coop_users', JSON.stringify(users));
-  renderUsers();
-
-  const ok = await sendToSheet({ action: 'user_add', username, password, displayName: username, role, isAdmin: false, isBanned: true });
-  e.target.reset();
-  switchAuthTab('login');
-  document.getElementById('login-username').value = username;
-  if (ok) {
+  try {
+    const qs = new URLSearchParams({
+      action: 'register',
+      inviteCode: inviteInput,
+      username,
+      password,
+      role
+    }).toString();
+    const res = await fetch(`${sheetsUrl}?${qs}`, { method: 'GET' });
+    const data = await res.json();
+    if (!res.ok || data.status !== 'registered') {
+      showToast(data.message || 'สร้างบัญชีไม่สำเร็จ', true);
+      return;
+    }
+    e.target.reset();
+    switchAuthTab('login');
+    document.getElementById('login-username').value = username;
     showToast('ส่งคำขอสร้างบัญชีแล้ว กรุณารอ Admin กดอนุมัติก่อนเข้าสู่ระบบ');
-  } else {
-    showToast('สร้างบัญชีรออนุมัติในเครื่องแล้ว (ซิงค์ชีตไม่สำเร็จ)', true);
+  } catch (err) {
+    console.error(err);
+    showToast('ไม่สามารถส่งคำขอสร้างบัญชีได้', true);
   }
 });
 
@@ -573,12 +572,14 @@ document.getElementById('tx-form').addEventListener('submit', async (e) => {
   if (editingTxIndex !== null) {
     if (!canEditDelete()) { showToast('เฉพาะ Admin เท่านั้นที่แก้ไขรายการได้', true); return; }
     const idx = editingTxIndex;
-    transactions[idx] = item;
+    const existing = transactions[idx] || {};
+    const updatedItem = { ...item, id: existing.id };
+    transactions[idx] = updatedItem;
     localStorage.setItem('coop_tx', JSON.stringify(transactions));
     cancelEditTx();
     renderAll();
-    const ok = await sendToSheet({ action: 'tx_update', rowIndex: idx, ...item });
-    if (ok) showToast('แก้ไขรายการบน Google Sheets แล้ว');
+    const ok = await sendToSheet({ action: 'tx_update', id: existing.id ?? '', rowIndex: idx, ...item });
+    if (ok) showToast('แก้ไขรายการแล้ว');
   } else {
     transactions.push(item);
     localStorage.setItem('coop_tx', JSON.stringify(transactions));
@@ -629,8 +630,8 @@ async function deleteTx(index) {
   transactions.splice(index, 1);
   localStorage.setItem('coop_tx', JSON.stringify(transactions));
   renderAll();
-  const ok = await sendToSheet({ action: 'tx_delete', rowIndex: index });
-  if (ok) showToast('ลบรายการออกจาก Google Sheets แล้ว');
+  const ok = await sendToSheet({ action: 'tx_delete', id: target.id ?? '', rowIndex: index });
+  if (ok) showToast('ลบรายการออกจากระบบแล้ว');
 }
 
 // Shares
@@ -696,7 +697,7 @@ async function approveShare(index) {
   localStorage.setItem('coop_tx', JSON.stringify(transactions));
 
   renderAll();
-  const ok1 = await sendToSheet({ action: 'share_update', rowIndex: index, ...updated });
+  const ok1 = await sendToSheet({ action: 'share_update', id: r.id ?? '', rowIndex: index, ...updated });
   const ok2 = await sendToSheet({ action: 'tx_add', ...shareTx });
   if (ok1 && ok2) showToast(`อนุมัติหุ้นของ ${updated.member} และลงรายรับเรียบร้อยแล้ว`);
 }
@@ -725,16 +726,17 @@ document.getElementById('share-form').addEventListener('submit', async (e) => {
   if (editingShareIndex !== null) {
     if (!isAdmin) { showToast('เฉพาะ Admin เท่านั้นที่แก้ไขประวัติการซื้อหุ้นได้', true); return; }
     const idx = editingShareIndex;
-    const wasPending = isSharePending(shares[idx]);
+    const existingShare = shares[idx] || {};
+    const wasPending = isSharePending(existingShare);
     if (wasPending && !item.note.includes('[รออนุมัติ]')) {
       item.note = `[รออนุมัติ] ${item.note}`.trim();
     }
-    shares[idx] = item;
+    shares[idx] = { ...item, id: existingShare.id };
     localStorage.setItem('coop_shares', JSON.stringify(shares));
     cancelEditShare();
     renderAll();
-    const ok = await sendToSheet({ action: 'share_update', rowIndex: idx, ...item });
-    if (ok) showToast('แก้ไขประวัติการซื้อหุ้นบน Google Sheets แล้ว');
+    const ok = await sendToSheet({ action: 'share_update', id: existingShare.id ?? '', rowIndex: idx, ...item });
+    if (ok) showToast('แก้ไขประวัติการซื้อหุ้นแล้ว');
   } else if (!isAdmin) {
     item.note = `[รออนุมัติ] ${rawNote}`.trim();
     pendingShareRequest = item;
@@ -815,6 +817,7 @@ async function deleteShare(index) {
   localStorage.setItem('coop_shares', JSON.stringify(shares));
 
   let linkedTxIdx = -1;
+  let linkedTxId = '';
   if (!isPending && tMember && tAmount > 0) {
     for (let i = transactions.length - 1; i >= 0; i--) {
       const tx = transactions[i];
@@ -826,6 +829,7 @@ async function deleteShare(index) {
         Number(tx.amount) === tAmount
       ) {
         linkedTxIdx = i;
+        linkedTxId = tx.id ?? '';
         break;
       }
     }
@@ -838,12 +842,13 @@ async function deleteShare(index) {
   renderAll();
   const okShare = await sendToSheet({
     action: 'share_delete',
+    id: target.id ?? '',
     rowIndex: index,
     date: tDate,
     member: tMember,
     totalValue: tAmount
   });
-  const okTx = linkedTxIdx !== -1 ? await sendToSheet({ action: 'tx_delete', rowIndex: linkedTxIdx }) : true;
+  const okTx = linkedTxIdx !== -1 ? await sendToSheet({ action: 'tx_delete', id: linkedTxId, rowIndex: linkedTxIdx }) : true;
   if (okShare && okTx) {
     showToast(linkedTxIdx !== -1
       ? 'ลบประวัติการซื้อหุ้นและรายรับที่เกี่ยวข้องออกจาก Google Sheets แล้ว'
@@ -882,8 +887,12 @@ function lookupBarcode(code) {
   if (!mappedName) {
     const tag = `[SKU:${clean}]`;
     for (let i = inventory.length - 1; i >= 0; i--) {
-      if (String(inventory[i].note || '').includes(tag)) {
-        mappedName = String(inventory[i].name || '').trim();
+      const it = inventory[i];
+      if (
+        String(it.barcode || '').trim() === clean ||
+        String(it.note || '').includes(tag)
+      ) {
+        mappedName = String(it.name || '').trim();
         if (mappedName) {
           barcodeMap[clean] = mappedName;
           localStorage.setItem('coop_barcode_map', JSON.stringify(barcodeMap));
@@ -993,8 +1002,9 @@ function updateInvPrevQty(forcePrice = false) {
     }
     const typeEl = document.getElementById('inv-product-type');
     const typeMatch = String(prev.note || '').match(/\[TYPE:([^\]]+)\]/);
-    if (typeEl && typeMatch && typeMatch[1]) {
-      typeEl.value = typeMatch[1].trim();
+    if (typeEl) {
+      typeEl.value = (prev.product_type && String(prev.product_type).trim())
+        || (typeMatch && typeMatch[1] ? typeMatch[1].trim() : 'อาหาร/ขนม');
     }
     calcInvProfit();
   } else {
@@ -1028,6 +1038,7 @@ document.getElementById('inv-form').addEventListener('submit', async (e) => {
     const oldItem = inventory[idx] || {};
     const qtyleft = qtyleftInput !== '' ? Number(qtyleftInput) : (Number(oldItem.qtyleft) || 0);
     const item = {
+      id: oldItem.id,
       timestamp: oldItem.timestamp || new Date().toISOString().replace('T', ' ').slice(0, 19),
       name, category, qty, qtyleft, cost, price,
       note: cleanNote,
@@ -1038,7 +1049,7 @@ document.getElementById('inv-form').addEventListener('submit', async (e) => {
     localStorage.setItem('coop_inventory', JSON.stringify(inventory));
     cancelEditInv();
     renderAll();
-    const ok = await sendToSheet({ action: 'inv_update', rowIndex: idx, ...item });
+    const ok = await sendToSheet({ action: 'inv_update', id: oldItem.id ?? '', rowIndex: idx, ...item });
     if (ok) showToast('แก้ไขรายการคลังสินค้าแล้ว');
     return;
   }
@@ -1109,11 +1120,14 @@ function editInv(index) {
   editingInvIndex = index;
   const skuMatch = String(it.note || '').match(/\[SKU:([^\]]+)\]/);
   const typeMatch = String(it.note || '').match(/\[TYPE:([^\]]+)\]/);
-  document.getElementById('inv-barcode').value = skuMatch ? skuMatch[1] : '';
+  document.getElementById('inv-barcode').value = String(it.barcode || '').trim() || (skuMatch ? skuMatch[1] : '');
   document.getElementById('inv-name').value = it.name || '';
   document.getElementById('inv-category').value = it.category || 'สินค้าเข้า (+)';
   const typeEl = document.getElementById('inv-product-type');
-  if (typeEl) typeEl.value = (typeMatch && typeMatch[1]) ? typeMatch[1].trim() : 'อาหาร/ขนม';
+  if (typeEl) {
+    typeEl.value = String(it.product_type || '').trim()
+      || ((typeMatch && typeMatch[1]) ? typeMatch[1].trim() : 'อาหาร/ขนม');
+  }
   document.getElementById('inv-qty').value = Math.abs(Number(it.qty) || 0);
   document.getElementById('inv-qtyleft').value = it.qtyleft !== undefined ? it.qtyleft : '';
   document.getElementById('inv-cost').value = it.cost || 0;
@@ -1164,6 +1178,7 @@ async function deleteInv(index) {
   localStorage.setItem('coop_inventory', JSON.stringify(inventory));
 
   let linkedTxIdx = -1;
+  let linkedTxId = '';
   if (tCat.includes('สินค้าเข้า') && tName && tQty > 0) {
     const matchTag = `คลังสินค้า: ${tName} x${tQty}`;
     for (let i = transactions.length - 1; i >= 0; i--) {
@@ -1175,6 +1190,7 @@ async function deleteInv(index) {
         (!tDate || String(tx.date || '') === tDate)
       ) {
         linkedTxIdx = i;
+        linkedTxId = tx.id ?? '';
         break;
       }
     }
@@ -1185,8 +1201,8 @@ async function deleteInv(index) {
   }
 
   renderAll();
-  const okInv = await sendToSheet({ action: 'inv_delete', rowIndex: index });
-  const okTx = linkedTxIdx !== -1 ? await sendToSheet({ action: 'tx_delete', rowIndex: linkedTxIdx }) : true;
+  const okInv = await sendToSheet({ action: 'inv_delete', id: target.id ?? '', rowIndex: index });
+  const okTx = linkedTxIdx !== -1 ? await sendToSheet({ action: 'tx_delete', id: linkedTxId, rowIndex: linkedTxIdx }) : true;
   if (okInv && okTx) {
     showToast(linkedTxIdx !== -1
       ? 'ลบรายการคลังสินค้าและรายจ่ายที่เกี่ยวข้องออกจาก Google Sheets แล้ว'
@@ -1377,8 +1393,11 @@ function getRankedProducts(filterType = 'all') {
     const name = String(it.name || '').trim();
     if (!name) return;
 
+    const pType = String(it.product_type || '').trim();
     const typeMatch = String(it.note || '').match(/\[TYPE:([^\]]+)\]/);
-    if (typeMatch && typeMatch[1]) {
+    if (pType) {
+      typeMap[name] = pType;
+    } else if (typeMatch && typeMatch[1]) {
       typeMap[name] = typeMatch[1].trim();
     }
 
@@ -1642,8 +1661,9 @@ function renderInventory() {
     histBody.innerHTML = filteredInv.length
       ? filteredInv.map(({ it, i }) => {
         const typeMatch = String(it.note || '').match(/\[TYPE:([^\]]+)\]/);
-        const typeBadge = typeMatch && typeMatch[1]
-          ? `<span class="ml-1.5 px-2 py-0.5 rounded-full text-[11px] ${typeMatch[1].trim() === 'เครื่องเขียน' ? 'bg-sky-50 text-sky-700 border border-sky-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}">${typeMatch[1].trim()}</span>`
+        const typeVal = String(it.product_type || '').trim() || (typeMatch && typeMatch[1] ? typeMatch[1].trim() : '');
+        const typeBadge = typeVal
+          ? `<span class="ml-1.5 px-2 py-0.5 rounded-full text-[11px] ${typeVal === 'เครื่องเขียน' ? 'bg-sky-50 text-sky-700 border border-sky-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}">${typeVal}</span>`
           : '';
         return `
         <tr class="hover:bg-slate-50">
@@ -1725,7 +1745,8 @@ function renderPosDailySummary() {
       const amt = Number(t.amount) || 0;
       bills++;
       total += amt;
-      if (String(t.note || '').includes('[โอน]')) transferTotal += amt;
+      const pm = String(t.payment_method || '').toLowerCase();
+      if (pm === 'transfer' || String(t.note || '').includes('[โอน]')) transferTotal += amt;
       else cashTotal += amt;
     }
   });
@@ -1755,8 +1776,12 @@ function findProductNameByCode(code) {
   if (barcodeMap[clean]) return barcodeMap[clean];
   const tag = `[SKU:${clean}]`;
   for (let i = inventory.length - 1; i >= 0; i--) {
-    if (String(inventory[i].note || '').includes(tag)) {
-      const foundName = String(inventory[i].name || '').trim();
+    const it = inventory[i];
+    if (
+      String(it.barcode || '').trim() === clean ||
+      String(it.note || '').includes(tag)
+    ) {
+      const foundName = String(it.name || '').trim();
       if (foundName) {
         barcodeMap[clean] = foundName;
         localStorage.setItem('coop_barcode_map', JSON.stringify(barcodeMap));
@@ -2036,7 +2061,9 @@ async function checkoutPos() {
         qtyleft: newLeft,
         cost: c.cost,
         price: c.price,
-        note: 'ขายหน้าร้าน (POS)'
+        note: 'ขายหน้าร้าน (POS)',
+        barcode: prev ? String(prev.barcode || '').trim() : '',
+        product_type: prev ? String(prev.product_type || 'อาหาร/ขนม').trim() : 'อาหาร/ขนม'
       };
       inventory.push(invItem);
       if (latestMap[c.name]) latestMap[c.name].qtyleft = newLeft;
@@ -2053,7 +2080,8 @@ async function checkoutPos() {
       type: 'income',
       category: 'ขายสินค้า',
       amount: totalAmount,
-      note: `POS: ${payTag} ${noteParts.join(', ')}`
+      note: `POS: ${payTag} ${noteParts.join(', ')}`,
+      payment_method: paidMethod
     };
     transactions.push(txItem);
     localStorage.setItem('coop_tx', JSON.stringify(transactions));

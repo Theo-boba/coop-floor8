@@ -1,0 +1,124 @@
+let shareChart = null;
+
+function calcShareTotal() {
+  const qty = Number(document.getElementById('share-qty')?.value) || 0;
+  const price = Number(document.getElementById('share-price')?.value) || 0;
+  const el = document.getElementById('share-total-preview');
+  if (el) el.textContent = fmtMoney(qty * price);
+}
+
+function renderShares() {
+  const byMember = {};
+  let totalQty = 0;
+  let totalVal = 0;
+  shares.forEach(r => {
+    const m = String(r.member || 'ไม่ระบุ').trim();
+    const q = Number(r.shares) || 0;
+    const v = Number(r.totalValue) || q * (Number(r.pricePerShare) || 0);
+    byMember[m] = (byMember[m] || 0) + q;
+    totalQty += q;
+    totalVal += v;
+  });
+  const members = Object.keys(byMember);
+  const totalCoopShares = Number(coopSettings.total_coop_shares) || 0;
+  const remainingShares = totalCoopShares > 0 ? Math.max(0, totalCoopShares - totalQty) : null;
+
+  const qEl = document.getElementById('share-kpi-qty');
+  const rEl = document.getElementById('share-kpi-remaining');
+  const totLblEl = document.getElementById('share-kpi-total-label');
+  const vEl = document.getElementById('share-kpi-value');
+  const mEl = document.getElementById('share-kpi-members');
+  if (qEl) qEl.textContent = `${totalQty.toLocaleString()} หุ้น`;
+  if (rEl) rEl.textContent = remainingShares !== null ? `${remainingShares.toLocaleString()} หุ้น` : '-';
+  if (totLblEl) {
+    totLblEl.textContent = totalCoopShares > 0
+      ? `จากหุ้นทั้งหมด ${totalCoopShares.toLocaleString()} หุ้น`
+      : 'ให้ Admin กำหนดจำนวนหุ้นทั้งหมด';
+  }
+  if (vEl) vEl.textContent = fmtMoney(totalVal);
+  if (mEl) mEl.textContent = `${members.length} คน`;
+
+  const totalInputEl = document.getElementById('coop-total-shares-input');
+  if (totalInputEl && document.activeElement !== totalInputEl) {
+    totalInputEl.value = totalCoopShares > 0 ? String(totalCoopShares) : '';
+  }
+
+  const divPctEl = document.getElementById('dividend-pct');
+  if (divPctEl && document.activeElement !== divPctEl) {
+    divPctEl.value = String(coopSettings.dividend_pct ?? '60');
+  }
+
+  const sCtx = document.getElementById('shareChart');
+  if (sCtx && typeof Chart !== 'undefined') {
+    if (shareChart) shareChart.destroy();
+    shareChart = new Chart(sCtx, {
+      type: 'doughnut',
+      data: {
+        labels: members.length ? members : ['ยังไม่มีหุ้น'],
+        datasets: [{ data: members.length ? members.map(m => byMember[m]) : [1], backgroundColor: ['#059669', '#0284c7', '#6366f1', '#f59e0b', '#e11d48', '#14b8a6'] }]
+      },
+      options: { responsive: true, maintainAspectRatio: false }
+    });
+  }
+
+  const tbody = document.getElementById('share-history-tbody');
+  if (!tbody) return;
+  const q = (document.getElementById('share-history-search')?.value || '').trim().toLowerCase();
+  const isAdmin = canEditDelete();
+  const rows = shares.map((r, i) => ({ r, i })).filter(({ r }) => {
+    if (!q) return true;
+    return `${r.date || ''} ${r.member || ''} ${r.note || ''}`.toLowerCase().includes(q);
+  }).reverse();
+  tbody.innerHTML = rows.length
+    ? rows.map(({ r, i }) => `
+      <tr class="hover:bg-slate-50">
+        <td class="p-3">${r.date || ''}</td>
+        <td class="p-3 font-medium">${r.member || ''}</td>
+        <td class="p-3 text-right">${Number(r.shares) || 0}</td>
+        <td class="p-3 text-right">${fmtMoney(r.pricePerShare)}</td>
+        <td class="p-3 text-right font-semibold text-emerald-700">${fmtMoney(r.totalValue)}</td>
+        <td class="p-3 text-slate-500">${r.note || '-'}</td>
+        <td class="p-3 text-center whitespace-nowrap">
+          ${r.slip_url ? `<button onclick="openSlipViewModal('share', ${i})" class="px-2 py-1 text-xs rounded-lg bg-sky-100 text-sky-700 hover:bg-sky-200 mr-1">🧾 สลิป</button>` : ''}
+          ${isAdmin ? `<button onclick="deleteShare(${i})" class="px-2 py-1 text-xs rounded-lg bg-rose-100 text-rose-700 hover:bg-rose-200">ลบ</button>` : (r.slip_url ? '' : '-')}
+        </td>
+      </tr>`).join('')
+    : '<tr><td colspan="7" class="p-6 text-center text-slate-400">ยังไม่มีประวัติการซื้อหุ้น</td></tr>';
+
+  if (typeof renderDividendCalc === 'function') renderDividendCalc();
+}
+
+const shareForm = document.getElementById('share-form');
+if (shareForm) {
+  shareForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const date = document.getElementById('share-date').value || todayStr();
+    const member = currentUser ? currentUser.username : document.getElementById('share-member').value.trim();
+    const qty = Number(document.getElementById('share-qty').value) || 0;
+    const pricePerShare = Number(document.getElementById('share-price').value) || 50;
+    const totalValue = qty * pricePerShare;
+    const note = (document.getElementById('share-note')?.value || '').trim();
+    const slip_url = pendingSlipData.share || '';
+    if (!slip_url) {
+      showToast('กรุณาแนบรูปสลิปโอนค่าหุ้นก่อนบันทึก', true);
+      return;
+    }
+    if (qty <= 0) return;
+    const item = { date, member, shares: qty, pricePerShare, totalValue, note, slip_url };
+    shares.push(item);
+    localStorage.setItem('coop_shares', JSON.stringify(shares));
+    const txItem = { date, member, type: 'income', category: 'ค่าหุ้น', amount: totalValue, note: `ซื้อหุ้น ${qty} หุ้น (${note})`, slip_url };
+    transactions.push(txItem);
+    localStorage.setItem('coop_tx', JSON.stringify(transactions));
+    shareForm.reset();
+    clearSlipInput('share');
+    document.getElementById('share-date').value = todayStr();
+    document.getElementById('share-member').value = member;
+    document.getElementById('share-price').value = String(pricePerShare);
+    calcShareTotal();
+    renderAll();
+    const ok1 = await sendToSheet({ action: 'share_add', ...item });
+    const ok2 = await sendToSheet({ action: 'tx_add', ...txItem });
+    if (ok1 && ok2) { showToast('บันทึกการซื้อหุ้นเรียบร้อยแล้ว'); await syncFromSheets(false); }
+  });
+}

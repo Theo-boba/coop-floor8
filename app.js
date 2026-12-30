@@ -661,8 +661,30 @@ function renderAll() {
 }
 
 function renderDashboard() {
-  const totalInc = transactions.filter(t => t.type === 'income').reduce((s, t) => s + (Number(t.amount) || 0), 0);
-  const totalExp = transactions.filter(t => t.type === 'expense').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const filterVal = document.getElementById('dashboard-date-filter')?.value || 'all';
+  const today = todayStr();
+  const nowDate = new Date(today + 'T00:00:00');
+
+  const filteredTx = transactions.filter(t => {
+    if (filterVal === 'all' || !t.date) return true;
+    const tDate = new Date(t.date + 'T00:00:00');
+    const diffDays = (nowDate - tDate) / (1000 * 60 * 60 * 24);
+    if (filterVal === 'today') return t.date === today;
+    if (filterVal === 'week') {
+      const dayOfWeek = nowDate.getDay() || 7;
+      const startOfWeek = new Date(nowDate);
+      startOfWeek.setDate(nowDate.getDate() - dayOfWeek + 1);
+      return tDate >= startOfWeek && tDate <= nowDate;
+    }
+    if (filterVal === '7') return diffDays >= 0 && diffDays < 7;
+    if (filterVal === '30') return diffDays >= 0 && diffDays < 30;
+    if (filterVal === 'month') return t.date.slice(0, 7) === today.slice(0, 7);
+    if (filterVal === 'year') return t.date.slice(0, 4) === today.slice(0, 4);
+    return true;
+  });
+
+  const totalInc = filteredTx.filter(t => t.type === 'income').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const totalExp = filteredTx.filter(t => t.type === 'expense').reduce((s, t) => s + (Number(t.amount) || 0), 0);
   const balance = totalInc - totalExp;
   const margin = totalInc > 0 ? (balance / totalInc) * 100 : 0;
 
@@ -670,6 +692,88 @@ function renderDashboard() {
   if (document.getElementById('kpi-expense')) document.getElementById('kpi-expense').textContent = fmtMoney(totalExp);
   if (document.getElementById('kpi-balance')) document.getElementById('kpi-balance').textContent = fmtMoney(balance);
   if (document.getElementById('kpi-margin')) document.getElementById('kpi-margin').textContent = `อัตรากำไร ${margin.toFixed(1)}%`;
+
+  // วาดกราฟเส้นแนวโน้มการเงิน (marketingChart)
+  const mCtx = document.getElementById('marketingChart');
+  if (mCtx && typeof Chart !== 'undefined') {
+    const byDate = {};
+    filteredTx.forEach(t => {
+      const d = t.date || 'ไม่ระบุ';
+      if (!byDate[d]) byDate[d] = { inc: 0, exp: 0 };
+      if (t.type === 'income') byDate[d].inc += Number(t.amount) || 0;
+      else byDate[d].exp += Number(t.amount) || 0;
+    });
+    const labels = Object.keys(byDate).sort();
+    if (marketingChart) marketingChart.destroy();
+    marketingChart = new Chart(mCtx, {
+      type: 'line',
+      data: {
+        labels: labels.length ? labels : ['ยังไม่มีข้อมูล'],
+        datasets: [
+          {
+            label: 'รายรับ (บาท)',
+            data: labels.length ? labels.map(d => byDate[d].inc) : [0],
+            borderColor: '#059669',
+            backgroundColor: 'rgba(5, 150, 105, 0.12)',
+            tension: 0.3,
+            fill: true
+          },
+          {
+            label: 'รายจ่าย (บาท)',
+            data: labels.length ? labels.map(d => byDate[d].exp) : [0],
+            borderColor: '#e11d48',
+            backgroundColor: 'rgba(225, 29, 72, 0.1)',
+            tension: 0.3,
+            fill: true
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: { y: { beginAtZero: true } }
+      }
+    });
+  }
+
+  // วาดกราฟแท่งเปรียบเทียบตามหมวดหมู่ (categoryChart)
+  const cCtx = document.getElementById('categoryChart');
+  if (cCtx && typeof Chart !== 'undefined') {
+    const byCat = {};
+    filteredTx.forEach(t => {
+      const cat = t.category || 'อื่นๆ';
+      if (!byCat[cat]) byCat[cat] = { inc: 0, exp: 0 };
+      if (t.type === 'income') byCat[cat].inc += Number(t.amount) || 0;
+      else byCat[cat].exp += Number(t.amount) || 0;
+    });
+    const catLabels = Object.keys(byCat);
+    if (categoryChart) categoryChart.destroy();
+    categoryChart = new Chart(cCtx, {
+      type: 'bar',
+      data: {
+        labels: catLabels.length ? catLabels : ['ยังไม่มีข้อมูล'],
+        datasets: [
+          {
+            label: 'รายรับ (บาท)',
+            data: catLabels.length ? catLabels.map(c => byCat[c].inc) : [0],
+            backgroundColor: '#059669',
+            borderRadius: 6
+          },
+          {
+            label: 'รายจ่าย (บาท)',
+            data: catLabels.length ? catLabels.map(c => byCat[c].exp) : [0],
+            backgroundColor: '#e11d48',
+            borderRadius: 6
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: { y: { beginAtZero: true } }
+      }
+    });
+  }
 
   const recent = [...transactions].slice(-5).reverse();
   const recentBody = document.getElementById('recent-tbody');
@@ -793,6 +897,10 @@ async function deleteTx(index) {
 document.getElementById('tx-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const slip_url = pendingSlipData.tx || '';
+  if (editingTxIndex === null && !slip_url) {
+    showToast('กรุณาแนบรูปสลิปก่อนบันทึกรายการ', true);
+    return;
+  }
   const item = {
     date: document.getElementById('tx-date').value,
     member: currentUser ? currentUser.username : document.getElementById('tx-member').value.trim(),
@@ -1076,6 +1184,10 @@ if (invForm) {
     const expiry_date = document.getElementById('inv-expiry-date')?.value || '';
     const note = (document.getElementById('inv-note')?.value || '').trim();
     const slip_url = pendingSlipData.inv || '';
+    if (editingInvIndex === null && !slip_url) {
+      showToast('กรุณาแนบรูปสลิป/บิลซื้อสินค้าก่อนบันทึก', true);
+      return;
+    }
     const timestamp = new Date().toISOString().replace('T', ' ').slice(0, 19);
 
     if (editingInvIndex !== null) {
@@ -1586,6 +1698,10 @@ if (shareForm) {
     const totalValue = qty * pricePerShare;
     const note = (document.getElementById('share-note')?.value || '').trim();
     const slip_url = pendingSlipData.share || '';
+    if (!slip_url) {
+      showToast('กรุณาแนบรูปสลิปโอนค่าหุ้นก่อนบันทึก', true);
+      return;
+    }
     if (qty <= 0) return;
     const item = { date, member, shares: qty, pricePerShare, totalValue, note, slip_url };
     shares.push(item);

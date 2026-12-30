@@ -1348,6 +1348,341 @@ function renderPosDailySummary() {
   if (document.getElementById('pos-daily-drawer-total')) document.getElementById('pos-daily-drawer-total').textContent = fmtMoney(cash + posStartingCash);
 }
 
+// ==================== POS CATALOG & CART ====================
+function getLatestInventoryProducts() {
+  const latest = {};
+  inventory.forEach(it => {
+    const name = String(it.name || '').trim();
+    if (!name) return;
+    latest[name] = {
+      name,
+      qtyleft: Number(it.qtyleft) || 0,
+      cost: Number(it.cost) || 0,
+      price: Number(it.price) || 0,
+      barcode: String(it.barcode || '').trim(),
+      product_type: it.product_type || 'อาหาร/ขนม'
+    };
+  });
+  return Object.values(latest);
+}
+
+function renderPosCatalog() {
+  const el = document.getElementById('pos-catalog');
+  if (!el) return;
+  const q = (document.getElementById('pos-search-input')?.value || '').trim().toLowerCase();
+  const list = getLatestInventoryProducts().filter(p => !q || p.name.toLowerCase().includes(q) || p.barcode.toLowerCase().includes(q));
+  el.innerHTML = list.length
+    ? list.map(p => `
+      <button type="button" onclick="addToPosCart('${p.name.replace(/'/g, "\\'")}')" class="p-3 rounded-2xl border border-slate-200 bg-white hover:border-emerald-500 hover:bg-emerald-50/40 text-left shadow-sm transition">
+        <div class="font-semibold text-sm text-slate-800 truncate">${p.name}</div>
+        <div class="text-xs text-emerald-700 font-heading font-bold mt-1">${fmtMoney(p.price)}</div>
+        <div class="text-[11px] mt-1 ${p.qtyleft <= 0 ? 'text-rose-600 font-semibold' : p.qtyleft <= 5 ? 'text-amber-600' : 'text-slate-500'}">เหลือ ${p.qtyleft} ชิ้น</div>
+      </button>`).join('')
+    : '<div class="col-span-full py-10 text-center text-slate-400 text-sm">ไม่พบสินค้า</div>';
+}
+
+function addToPosCart(name) {
+  const prod = getLatestInventoryProducts().find(p => p.name === name);
+  if (!prod) { showToast('ไม่พบข้อมูลสินค้า', true); return; }
+  const existing = posCart.find(c => c.name === prod.name);
+  if (existing) existing.qty += 1;
+  else posCart.push({ name: prod.name, price: prod.price, cost: prod.cost, qty: 1, barcode: prod.barcode, product_type: prod.product_type });
+  renderPosCart();
+  broadcastCustomerDisplay();
+}
+
+function changePosQty(index, delta) {
+  if (!posCart[index]) return;
+  posCart[index].qty += delta;
+  if (posCart[index].qty <= 0) posCart.splice(index, 1);
+  renderPosCart();
+  broadcastCustomerDisplay();
+}
+
+function clearPosCart() {
+  posCart = [];
+  const recEl = document.getElementById('pos-cash-received');
+  if (recEl) recEl.value = '';
+  renderPosCart();
+  broadcastCustomerDisplay();
+}
+
+function renderPosCart() {
+  const listEl = document.getElementById('pos-cart-list');
+  const countEl = document.getElementById('pos-cart-count');
+  const totalEl = document.getElementById('pos-cart-total');
+  const qtySum = posCart.reduce((s, c) => s + c.qty, 0);
+  const totalSum = posCart.reduce((s, c) => s + (c.qty * c.price), 0);
+  if (countEl) countEl.textContent = `${qtySum} ชิ้น`;
+  if (totalEl) totalEl.textContent = fmtMoney(totalSum);
+  if (listEl) {
+    listEl.innerHTML = posCart.length
+      ? posCart.map((c, idx) => `
+        <div class="py-2.5 flex items-center justify-between gap-2 text-sm">
+          <div class="min-w-0 flex-1">
+            <div class="font-medium text-slate-800 truncate">${c.name}</div>
+            <div class="text-xs text-slate-500">${fmtMoney(c.price)} × ${c.qty} = ${fmtMoney(c.price * c.qty)}</div>
+          </div>
+          <div class="flex items-center gap-1">
+            <button type="button" onclick="changePosQty(${idx}, -1)" class="w-7 h-7 rounded-lg bg-slate-200 hover:bg-slate-300 font-bold">-</button>
+            <span class="w-6 text-center font-semibold">${c.qty}</span>
+            <button type="button" onclick="changePosQty(${idx}, 1)" class="w-7 h-7 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-bold">+</button>
+          </div>
+        </div>`).join('')
+      : '<div class="py-8 text-center text-slate-400 text-sm">ยังไม่มีสินค้าในตะกร้า</div>';
+  }
+  updatePosChange();
+  updatePosResumeBtn();
+}
+
+function setPosPaymentMethod(method) {
+  posPaymentMethod = method === 'transfer' ? 'transfer' : 'cash';
+  const cashBtn = document.getElementById('pos-pay-cash-btn');
+  const trBtn = document.getElementById('pos-pay-transfer-btn');
+  const cashSec = document.getElementById('pos-cash-section');
+  const trSec = document.getElementById('pos-transfer-section');
+  if (cashBtn && trBtn) {
+    cashBtn.className = posPaymentMethod === 'cash'
+      ? 'py-2 rounded-xl text-xs font-heading font-semibold border-2 border-emerald-600 bg-emerald-50 text-emerald-800 transition'
+      : 'py-2 rounded-xl text-xs font-heading font-semibold border-2 border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition';
+    trBtn.className = posPaymentMethod === 'transfer'
+      ? 'py-2 rounded-xl text-xs font-heading font-semibold border-2 border-sky-600 bg-sky-50 text-sky-800 transition'
+      : 'py-2 rounded-xl text-xs font-heading font-semibold border-2 border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition';
+  }
+  if (cashSec) cashSec.classList.toggle('hidden', posPaymentMethod !== 'cash');
+  if (trSec) trSec.classList.toggle('hidden', posPaymentMethod !== 'transfer');
+  broadcastCustomerDisplay();
+}
+
+function updatePosChange() {
+  const total = posCart.reduce((s, c) => s + (c.qty * c.price), 0);
+  const received = Number(document.getElementById('pos-cash-received')?.value) || 0;
+  const el = document.getElementById('pos-change');
+  if (!el) return;
+  if (!received) { el.textContent = fmtMoney(0); el.className = 'w-full px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-sm font-heading font-bold text-sky-700'; return; }
+  const diff = received - total;
+  el.textContent = diff >= 0 ? fmtMoney(diff) : `ขาด ${fmtMoney(Math.abs(diff))}`;
+  el.className = `w-full px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-sm font-heading font-bold ${diff >= 0 ? 'text-emerald-700' : 'text-rose-600'}`;
+}
+
+function posScanOrSearch() {
+  const input = document.getElementById('pos-search-input');
+  const q = (input?.value || '').trim();
+  if (!q) return;
+  const prods = getLatestInventoryProducts();
+  const byBarcode = prods.find(p => p.barcode && p.barcode.toLowerCase() === q.toLowerCase());
+  const byName = prods.find(p => p.name.toLowerCase() === q.toLowerCase()) || prods.find(p => p.name.toLowerCase().includes(q.toLowerCase()));
+  const found = byBarcode || byName;
+  if (found) {
+    playScanBeep();
+    addToPosCart(found.name);
+    input.value = '';
+    renderPosCatalog();
+  } else {
+    showToast(`ไม่พบสินค้า "${q}"`, true);
+  }
+}
+
+function holdPosBill() {
+  if (!posCart.length) { showToast('ตะกร้าว่าง ไม่สามารถพักบิลได้', true); return; }
+  posHeldBills.push({ cart: [...posCart], time: new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) });
+  localStorage.setItem('coop_pos_held_bills', JSON.stringify(posHeldBills));
+  clearPosCart();
+  updatePosResumeBtn();
+  showToast('พักบิลไว้เรียบร้อยแล้ว');
+}
+
+function resumePosBill() {
+  if (!posHeldBills.length) return;
+  const last = posHeldBills.pop();
+  localStorage.setItem('coop_pos_held_bills', JSON.stringify(posHeldBills));
+  posCart = Array.isArray(last.cart) ? last.cart : [];
+  renderPosCart();
+  broadcastCustomerDisplay();
+  showToast(`เรียกบิลที่พักไว้ (${last.time || ''}) กลับมาแล้ว`);
+}
+
+function updatePosResumeBtn() {
+  const btn = document.getElementById('pos-resume-btn');
+  if (!btn) return;
+  btn.classList.toggle('hidden', posHeldBills.length === 0);
+  btn.textContent = `▶️ เรียกบิล (${posHeldBills.length})`;
+}
+
+async function checkoutPos() {
+  if (!posCart.length) { showToast('กรุณาเพิ่มสินค้าลงตะกร้าก่อนคิดเงิน', true); return; }
+  const total = posCart.reduce((s, c) => s + (c.qty * c.price), 0);
+  const received = Number(document.getElementById('pos-cash-received')?.value) || 0;
+  const payLabel = posPaymentMethod === 'transfer' ? 'โอน/พร้อมเพย์' : 'เงินสด';
+  const noteItems = posCart.map(c => `${c.name} x${c.qty}`).join(', ');
+  const timestamp = new Date().toISOString().replace('T', ' ').slice(0, 19);
+
+  const txItem = {
+    date: todayStr(),
+    member: currentUser ? currentUser.username : 'pos',
+    type: 'income',
+    category: 'ขายสินค้า',
+    amount: Number(total.toFixed(2)),
+    payment_method: posPaymentMethod,
+    note: `POS: [${payLabel}] ${noteItems}`
+  };
+  transactions.push(txItem);
+  localStorage.setItem('coop_tx', JSON.stringify(transactions));
+  await sendToSheet({ action: 'tx_add', ...txItem });
+
+  for (const c of posCart) {
+    let prevLeft = 0;
+    for (let i = inventory.length - 1; i >= 0; i--) {
+      if (String(inventory[i].name || '').trim() === c.name) { prevLeft = Number(inventory[i].qtyleft) || 0; break; }
+    }
+    const qtyleft = prevLeft - c.qty;
+    const invItem = {
+      timestamp,
+      name: c.name,
+      category: 'ขายออก (-)',
+      qty: -c.qty,
+      qtyleft,
+      cost: c.cost || 0,
+      price: c.price || 0,
+      barcode: c.barcode || '',
+      product_type: c.product_type || 'อาหาร/ขนม',
+      note: `POS [${payLabel}]`
+    };
+    inventory.push(invItem);
+    await sendToSheet({ action: 'inv_add', ...invItem });
+  }
+  localStorage.setItem('coop_inventory', JSON.stringify(inventory));
+
+  broadcastCustomerDisplay({ status: 'thankyou', paidTotal: total, paidMethod: posPaymentMethod, received, change: Math.max(0, received - total) });
+  clearPosCart();
+  renderAll();
+  showToast(`คิดเงินสำเร็จ ${fmtMoney(total)} (${payLabel})`);
+  await syncFromSheets(false);
+}
+
+// ==================== BARCODE SCANNERS ====================
+function toggleBarcodeScanner() {
+  const wrap = document.getElementById('barcode-reader-wrap');
+  const btn = document.getElementById('barcode-toggle-btn');
+  if (!wrap || typeof Html5Qrcode === 'undefined') return;
+  if (isScannerRunning && html5QrCode) {
+    html5QrCode.stop().catch(() => {});
+    isScannerRunning = false;
+    wrap.classList.add('hidden');
+    if (btn) btn.textContent = '📷 เปิดกล้องสแกน';
+    return;
+  }
+  wrap.classList.remove('hidden');
+  if (btn) btn.textContent = '⏹️ ปิดกล้องสแกน';
+  html5QrCode = new Html5Qrcode('barcode-reader');
+  isScannerRunning = true;
+  html5QrCode.start(
+    { facingMode: 'environment' },
+    { fps: 10, qrbox: { width: 220, height: 120 } },
+    (decodedText) => {
+      playScanBeep();
+      const bcEl = document.getElementById('inv-barcode');
+      if (bcEl) { bcEl.value = decodedText; lookupBarcode(decodedText); }
+      toggleBarcodeScanner();
+    },
+    () => {}
+  ).catch(() => {
+    isScannerRunning = false;
+    wrap.classList.add('hidden');
+    if (btn) btn.textContent = '📷 เปิดกล้องสแกน';
+    showToast('เปิดกล้องสแกนไม่สำเร็จ', true);
+  });
+}
+
+function togglePosScanner() {
+  const wrap = document.getElementById('pos-scanner-wrap');
+  const btn = document.getElementById('pos-scanner-btn');
+  if (!wrap || typeof Html5Qrcode === 'undefined') return;
+  if (isPosScannerRunning && posQrCode) {
+    posQrCode.stop().catch(() => {});
+    isPosScannerRunning = false;
+    wrap.classList.add('hidden');
+    if (btn) btn.textContent = '📷 เปิดกล้องสแกนขาย';
+    return;
+  }
+  wrap.classList.remove('hidden');
+  if (btn) btn.textContent = '⏹️ ปิดกล้องสแกน';
+  posQrCode = new Html5Qrcode('pos-barcode-reader');
+  isPosScannerRunning = true;
+  posQrCode.start(
+    { facingMode: 'environment' },
+    { fps: 10, qrbox: { width: 220, height: 120 } },
+    (decodedText) => {
+      if (!posManualArmed && decodedText === posLastCode) return;
+      posManualArmed = false;
+      posLastCode = decodedText;
+      const found = getLatestInventoryProducts().find(p => p.barcode === decodedText);
+      if (found) {
+        playScanBeep();
+        addToPosCart(found.name);
+        const st = document.getElementById('pos-scan-status');
+        if (st) st.textContent = `เพิ่ม "${found.name}" แล้ว`;
+      }
+    },
+    () => {}
+  ).catch(() => {
+    isPosScannerRunning = false;
+    wrap.classList.add('hidden');
+    if (btn) btn.textContent = '📷 เปิดกล้องสแกนขาย';
+    showToast('เปิดกล้องสแกนไม่สำเร็จ', true);
+  });
+}
+
+function triggerPosManualScan() {
+  posManualArmed = true;
+  posLastCode = '';
+  const st = document.getElementById('pos-scan-status');
+  if (st) st.textContent = 'พร้อมสแกนชิ้นถัดไป...';
+}
+
+// ==================== FORM LISTENERS: SHARES & USERS ====================
+const shareForm = document.getElementById('share-form');
+if (shareForm) {
+  shareForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const date = document.getElementById('share-date').value || todayStr();
+    const member = currentUser ? currentUser.username : document.getElementById('share-member').value.trim();
+    const qty = Number(document.getElementById('share-qty').value) || 0;
+    const pricePerShare = Number(document.getElementById('share-price').value) || 50;
+    const totalValue = qty * pricePerShare;
+    const note = (document.getElementById('share-note')?.value || '').trim();
+    if (qty <= 0) return;
+    const item = { date, member, shares: qty, pricePerShare, totalValue, note };
+    shares.push(item);
+    localStorage.setItem('coop_shares', JSON.stringify(shares));
+    const txItem = { date, member, type: 'income', category: 'ค่าหุ้น', amount: totalValue, note: `ซื้อหุ้น ${qty} หุ้น (${note})` };
+    transactions.push(txItem);
+    localStorage.setItem('coop_tx', JSON.stringify(transactions));
+    shareForm.reset();
+    document.getElementById('share-date').value = todayStr();
+    document.getElementById('share-member').value = member;
+    document.getElementById('share-price').value = String(pricePerShare);
+    calcShareTotal();
+    renderAll();
+    const ok1 = await sendToSheet({ action: 'share_add', ...item });
+    const ok2 = await sendToSheet({ action: 'tx_add', ...txItem });
+    if (ok1 && ok2) { showToast('บันทึกการซื้อหุ้นเรียบร้อยแล้ว'); await syncFromSheets(false); }
+  });
+}
+
+const userForm = document.getElementById('user-form');
+if (userForm) {
+  userForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const username = document.getElementById('new-username').value.trim().toLowerCase();
+    const password = document.getElementById('new-password').value;
+    const role = document.getElementById('new-role').value;
+    const isAdmin = document.getElementById('new-isadmin').value === 'true';
+    const ok = await sendToSheet({ action: 'user_add', username, password, displayName: username, role, isAdmin: String(isAdmin), isBanned: 'false' });
+    if (ok) { userForm.reset(); showToast(`เพิ่มผู้ใช้ "${username}" แล้ว`); await syncFromSheets(false); }
+  });
+}
+
 /**
  * สร้างรหัสบาร์โค้ดเฉพาะของสหกรณ์ชั้น 8 (ขึ้นต้นด้วย C8 + เลขเวลา 6 หลัก)
  */

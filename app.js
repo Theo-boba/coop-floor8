@@ -621,17 +621,57 @@ async function deleteTx(index) {
   if (!canEditDelete()) { showToast('เฉพาะ Admin เท่านั้นที่ลบรายการได้', true); return; }
   const target = transactions[index];
   if (!target) return;
+
+  // ตรวจสอบว่ารายการนี้ผูกกับคลังสินค้าหรือไม่ (เช่น "คลังสินค้า: น้ำดื่ม x12")
+  const txNote = String(target.note || '');
+  const txCat = String(target.category || '').trim();
+  const txDate = String(target.date || '');
+  const invMatch = txNote.match(/คลังสินค้า:\s*(.+?)\s+x(\d+)/);
+  const isLinkedInv = target.type === 'expense' && txCat === 'ซื้อสินค้าเข้าร้าน' && Boolean(invMatch);
+
   const okConfirm = await confirmActionModal(
     'ยืนยันลบประวัติรายการ',
-    `ต้องการลบ "${target.category || 'รายการ'}" ยอด ${fmtMoney(target.amount)} ใช่หรือไม่?`
+    `ต้องการลบ "${txCat || 'รายการ'}" ยอด ${fmtMoney(target.amount)}${isLinkedInv ? ' และรายการที่ผูกกันในคลังสินค้า' : ''} ใช่หรือไม่?`
   );
   if (!okConfirm) return;
 
   transactions.splice(index, 1);
   localStorage.setItem('coop_tx', JSON.stringify(transactions));
+
+  // ตามไปลบรายการใน inventory ที่ตรงกัน
+  let linkedInvIdx = -1;
+  let linkedInvId = '';
+  if (isLinkedInv) {
+    const matchName = invMatch[1].trim();
+    const matchQty = Number(invMatch[2]) || 0;
+    for (let i = inventory.length - 1; i >= 0; i--) {
+      const it = inventory[i];
+      const itDate = String(it.timestamp || '').slice(0, 10);
+      if (
+        String(it.name || '').trim() === matchName &&
+        String(it.category || '').includes('สินค้าเข้า') &&
+        Math.abs(Number(it.qty) || 0) === matchQty &&
+        (!txDate || !itDate || itDate === txDate)
+      ) {
+        linkedInvIdx = i;
+        linkedInvId = it.id ?? '';
+        break;
+      }
+    }
+    if (linkedInvIdx !== -1) {
+      inventory.splice(linkedInvIdx, 1);
+      localStorage.setItem('coop_inventory', JSON.stringify(inventory));
+    }
+  }
+
   renderAll();
-  const ok = await sendToSheet({ action: 'tx_delete', id: target.id ?? '', rowIndex: index });
-  if (ok) showToast('ลบรายการออกจากระบบแล้ว');
+  const okTx = await sendToSheet({ action: 'tx_delete', id: target.id ?? '', rowIndex: index });
+  const okInv = linkedInvIdx !== -1 ? await sendToSheet({ action: 'inv_delete', id: linkedInvId, rowIndex: linkedInvIdx }) : true;
+  if (okTx && okInv) {
+    showToast(linkedInvIdx !== -1
+      ? 'ลบรายการและข้อมูลที่เกี่ยวข้องในคลังสินค้าเรียบร้อยแล้ว'
+      : 'ลบรายการออกจากระบบแล้ว');
+  }
 }
 
 // Shares

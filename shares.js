@@ -183,3 +183,92 @@ async function deleteShare(index) {
     await syncFromSheets(false);
   }
 }
+
+// ==================== DIVIDEND CALCULATOR & SETTINGS ====================
+/**
+ * คำนวณและแสดงตารางเงินปันผลตามสัดส่วนหุ้นของสมาชิกแต่ละคน
+ */
+function renderDividendCalc() {
+  const tbody = document.getElementById('dividend-tbody');
+  if (!tbody) return;
+
+  const pctInput = document.getElementById('dividend-pct');
+  const pct = pctInput ? Math.max(0, Math.min(100, Number(pctInput.value) || 0)) : (Number(coopSettings.dividend_pct) || 60);
+
+  // คำนวณกำไรสุทธิทั้งหมดจาก transactions (ไม่นับเงินค่าหุ้นเป็นกำไรปันผล? หรือใช้รายรับ-รายจ่ายรวมตามแดชบอร์ด)
+  const totalInc = transactions.filter(t => t.type === 'income').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const totalExp = transactions.filter(t => t.type === 'expense').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const netProfit = Math.max(0, totalInc - totalExp);
+  const dividendPool = (netProfit * pct) / 100;
+
+  const profitEl = document.getElementById('dividend-net-profit');
+  const poolEl = document.getElementById('dividend-pool');
+  if (profitEl) profitEl.textContent = fmtMoney(netProfit);
+  if (poolEl) poolEl.textContent = fmtMoney(dividendPool);
+
+  // รวมจำนวนหุ้นแยกตามสมาชิก
+  const byMember = {};
+  let totalShares = 0;
+  shares.forEach(r => {
+    const m = String(r.member || 'ไม่ระบุ').trim();
+    const q = Number(r.shares) || 0;
+    byMember[m] = (byMember[m] || 0) + q;
+    totalShares += q;
+  });
+
+  const members = Object.keys(byMember).sort((a, b) => byMember[b] - byMember[a]);
+  if (!members.length || totalShares <= 0) {
+    tbody.innerHTML = '<tr><td colspan="4" class="p-6 text-center text-slate-400">ยังไม่มีข้อมูลผู้ถือหุ้น</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = members.map(m => {
+    const qty = byMember[m];
+    const ratio = qty / totalShares;
+    const payout = dividendPool * ratio;
+    return `
+      <tr class="hover:bg-slate-50">
+        <td class="p-3 font-medium text-slate-800">${m}</td>
+        <td class="p-3 text-right">${qty.toLocaleString()} หุ้น</td>
+        <td class="p-3 text-right text-slate-600">${(ratio * 100).toFixed(2)}%</td>
+        <td class="p-3 text-right font-heading font-bold text-emerald-700">${fmtMoney(payout)}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+/**
+ * บันทึกค่า % ปันผลลงฐานข้อมูล (เฉพาะ Admin)
+ */
+async function saveDividendSetting() {
+  if (!canEditDelete()) {
+    showToast('เฉพาะ Admin เท่านั้นที่แก้ไขการตั้งค่าได้', true);
+    return;
+  }
+  const pct = Math.max(0, Math.min(100, Number(document.getElementById('dividend-pct')?.value) || 0));
+  coopSettings.dividend_pct = String(pct);
+  localStorage.setItem('coop_settings', JSON.stringify(coopSettings));
+  renderDividendCalc();
+  const ok = await sendToSheet({ action: 'settings_update', dividend_pct: pct });
+  if (ok) {
+    showToast(`บันทึกอัตราปันผล ${pct}% เรียบร้อยแล้ว`);
+  }
+}
+
+/**
+ * บันทึกจำนวนหุ้นทั้งหมดของสหกรณ์ลงฐานข้อมูล (เฉพาะ Admin)
+ */
+async function saveTotalCoopSharesSetting() {
+  if (!canEditDelete()) {
+    showToast('เฉพาะ Admin เท่านั้นที่แก้ไขการตั้งค่าได้', true);
+    return;
+  }
+  const totalShares = Math.max(0, Math.floor(Number(document.getElementById('coop-total-shares-input')?.value) || 0));
+  coopSettings.total_coop_shares = String(totalShares);
+  localStorage.setItem('coop_settings', JSON.stringify(coopSettings));
+  renderShares();
+  const ok = await sendToSheet({ action: 'settings_update', total_coop_shares: totalShares });
+  if (ok) {
+    showToast(`บันทึกจำนวนหุ้นทั้งหมด ${totalShares.toLocaleString()} หุ้นแล้ว`);
+  }
+}

@@ -266,6 +266,7 @@
         <button data-tab="shares" onclick="switchTab('shares')" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-white/15 hover:bg-white/25 whitespace-nowrap">📈 หุ้นสหกรณ์</button>
         <button data-tab="inventory" onclick="switchTab('inventory')" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-white/15 hover:bg-white/25 whitespace-nowrap">📦 คลังสินค้า</button>
         <button data-tab="users" id="nav-users" onclick="switchTab('users')" class="tab-btn hidden px-4 py-2 rounded-xl text-sm font-medium bg-white/15 hover:bg-white/25 whitespace-nowrap">👥 จัดการผู้ใช้</button>
+        <button data-tab="audit" id="nav-audit" onclick="switchTab('audit')" class="tab-btn hidden px-4 py-2 rounded-xl text-sm font-medium bg-white/15 hover:bg-white/25 whitespace-nowrap">🔍 Audit Log</button>
         <button data-tab="sheets" id="nav-sheets" onclick="switchTab('sheets')" class="tab-btn hidden px-4 py-2 rounded-xl text-sm font-medium bg-white/15 hover:bg-white/25 whitespace-nowrap">🔗 ตั้งค่า API</button>
       </div>
     </header>
@@ -533,7 +534,10 @@
         <div class="glass-card rounded-2xl p-6">
           <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
             <h2 class="font-heading font-bold text-xl text-slate-800">ประวัติรายการรายรับ - รายจ่าย</h2>
-            <input type="text" id="history-search" oninput="renderHistory()" placeholder="ค้นหาชื่อ / หมวดหมู่ / หมายเหตุ..." class="w-full sm:w-72 px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-emerald-500" />
+            <div class="flex items-center gap-2 flex-wrap w-full sm:w-auto">
+              <button type="button" onclick="exportTransactionsCsv()" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-heading font-medium shadow-sm transition whitespace-nowrap">📊 Export CSV</button>
+              <input type="text" id="history-search" oninput="renderHistory()" placeholder="ค้นหาชื่อ / หมวดหมู่ / หมายเหตุ..." class="flex-1 sm:w-72 px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-sm text-left border-collapse">
@@ -620,7 +624,10 @@
         <div class="glass-card rounded-2xl p-6">
           <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
             <h2 class="font-heading font-bold text-lg text-slate-800">ประวัติการซื้อหุ้น</h2>
-            <input type="text" id="share-history-search" oninput="renderShares()" placeholder="ค้นหาวันที่ / ผู้ถือหุ้น / หมายเหตุ..." class="w-full sm:w-64 px-3 py-1.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-emerald-500" />
+            <div class="flex items-center gap-2 flex-wrap w-full sm:w-auto">
+              <button type="button" onclick="exportSharesCsv()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-heading font-medium shadow-sm transition whitespace-nowrap">📊 Export CSV</button>
+              <input type="text" id="share-history-search" oninput="renderShares()" placeholder="ค้นหาวันที่ / ผู้ถือหุ้น / หมายเหตุ..." class="flex-1 sm:w-64 px-3 py-1.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-emerald-500" />
+            </div>
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-sm text-left border-collapse">
@@ -636,6 +643,48 @@
                 </tr>
               </thead>
               <tbody id="share-history-tbody" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- ระบบคำนวณเงินปันผลอัตโนมัติ (Dividend Calculator) -->
+        <div class="glass-card rounded-2xl p-6 border-l-4 border-amber-500 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="font-heading font-bold text-lg text-slate-800">💰 คำนวณเงินปันผลอัตโนมัติ</h2>
+              <p class="text-xs text-slate-500">ดึงกำไรสุทธิและสัดส่วนหุ้นมาคำนวณปันผลคืนสมาชิกตาม % ที่กำหนด</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <label for="dividend-pct" class="text-xs sm:text-sm font-medium text-slate-700 whitespace-nowrap">% ปันผลจากกำไรสุทธิ:</label>
+              <input type="number" id="dividend-pct" min="0" max="100" value="60" oninput="renderDividendCalc()" class="w-20 px-3 py-1.5 rounded-xl border border-amber-300 bg-amber-50/50 text-center font-heading font-bold text-sm outline-none focus:ring-2 focus:ring-amber-500" />
+              <span class="text-sm font-semibold text-slate-700">%</span>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <p class="text-xs text-slate-500">กำไรสุทธิปัจจุบัน</p>
+              <p id="div-net-profit" class="text-lg font-heading font-bold text-slate-800 mt-0.5">฿0.00</p>
+            </div>
+            <div class="p-3 rounded-xl bg-amber-50 border border-amber-200">
+              <p class="text-xs text-amber-800">กองเงินปันผลที่จัดสรร</p>
+              <p id="div-pool-amount" class="text-lg font-heading font-bold text-amber-700 mt-0.5">฿0.00</p>
+            </div>
+            <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+              <p class="text-xs text-emerald-700">เฉลี่ยเงินปันผลต่อหุ้น</p>
+              <p id="div-per-share" class="text-lg font-heading font-bold text-emerald-700 mt-0.5">฿0.00</p>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-100 text-slate-600">
+                  <th class="p-3 rounded-tl-xl">ผู้ถือหุ้น</th>
+                  <th class="p-3 text-right">จำนวนหุ้น</th>
+                  <th class="p-3 text-right">สัดส่วน (%)</th>
+                  <th class="p-3 text-right rounded-tr-xl">เงินปันผลที่จะได้รับ</th>
+                </tr>
+              </thead>
+              <tbody id="dividend-tbody" class="divide-y divide-slate-200"></tbody>
             </table>
           </div>
         </div>
@@ -763,6 +812,9 @@
                 <button type="button" onclick="openRestockModal()" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs sm:text-sm font-heading font-semibold shadow-sm transition whitespace-nowrap">
                   🛍️ ดูของที่ต้องซื้อเพิ่ม
                 </button>
+                <button type="button" onclick="exportInventoryCsv()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-heading font-medium shadow-sm transition whitespace-nowrap">
+                  📊 Export CSV
+                </button>
                 <input type="text" id="inv-search" oninput="renderInventory()" placeholder="ค้นหาชื่อสินค้า..." class="flex-1 sm:w-48 px-3 py-1.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-emerald-500" />
               </div>
             </div>
@@ -857,6 +909,33 @@
                 </tr>
               </thead>
               <tbody id="users-tbody" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB: AUDIT LOG (ADMIN ONLY) ==================== -->
+      <section id="tab-audit" class="hidden space-y-4">
+        <div class="glass-card rounded-2xl p-6">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div>
+              <h2 class="font-heading font-bold text-xl text-slate-800">🔍 ประวัติการทำงานของ Admin (Audit Log)</h2>
+              <p class="text-xs text-slate-500">บันทึกย้อนหลังอัตโนมัติทุกครั้งที่มีการแก้ไข/ลบรายการ (ล่าสุด 200 รายการ)</p>
+            </div>
+            <input type="text" id="audit-search" oninput="renderAuditLogs()" placeholder="ค้นหาผู้ทำรายการ / การกระทำ / รายละเอียด..." class="w-full sm:w-72 px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-100 text-slate-600">
+                  <th class="p-3 rounded-tl-xl">วัน-เวลา</th>
+                  <th class="p-3">ผู้ดำเนินการ</th>
+                  <th class="p-3">การกระทำ</th>
+                  <th class="p-3">รายการเป้าหมาย</th>
+                  <th class="p-3 rounded-tr-xl">รายละเอียด</th>
+                </tr>
+              </thead>
+              <tbody id="audit-tbody" class="divide-y divide-slate-200"></tbody>
             </table>
           </div>
         </div>

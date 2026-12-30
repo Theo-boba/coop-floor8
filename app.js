@@ -1980,4 +1980,10 @@ function copyRestockList() {
   if (currentUser) {
     enterApp();
   }
+  // ลงทะเบียน Service Worker เพื่อให้ติดตั้งเป็นแอป PWA บนมือถือ/iPad ได้
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch((err) => {
+      console.warn('SW register failed:', err);
+    });
+  }
 })();

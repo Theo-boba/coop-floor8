@@ -411,17 +411,6 @@ async function syncFromSheets(notify = false) {
   }
 }
 
-// Login
-document.getElementById('login-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const username = document.getElementById('login-username').value.trim().toLowerCase();
-  const password = document.getElementById('login-password').value;
-
-  if (users.length === 0) {
-    await syncFromSheets(false);
-  }
-
-  const defaultAdmins = [
 // Login (เช็กรหัสผ่านที่ Cloudflare Worker แทนหน้าบ้าน)
 document.getElementById('login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -457,9 +446,6 @@ function switchAuthTab(mode) {
     : 'py-2 rounded-lg text-sm font-heading font-medium text-slate-500 hover:text-slate-700 transition';
 }
 
-// Register (สร้างบัญชีใหม่ - ต้องใช้ Invite Code + รอ Admin อนุมัติ)
-document.getElementById('register-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
 // Register (ส่งคำขอไปเช็ก INVITE_CODE ที่ Cloudflare Worker)
 document.getElementById('register-form').addEventListener('submit', async (e) => {
   e.preventDefault();

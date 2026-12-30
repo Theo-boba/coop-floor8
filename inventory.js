@@ -153,6 +153,34 @@ if (document.readyState === 'loading') {
 } else {
   bindInventoryForm();
 }
+
+function renderInventory() {
+  if (typeof renderExpiryAlerts === 'function') renderExpiryAlerts();
+  const products = getLatestInventoryProducts();
+
+  const skuEl = document.getElementById('inv-kpi-sku');
+  const lowEl = document.getElementById('inv-kpi-low');
+  const costEl = document.getElementById('inv-kpi-cost');
+  const profitEl = document.getElementById('inv-kpi-profit');
+  if (skuEl) skuEl.textContent = String(products.length);
+  if (lowEl) lowEl.textContent = String(products.filter(p => p.qtyleft <= 5).length);
+  if (costEl) costEl.textContent = fmtMoney(products.reduce((s, p) => s + Math.max(0, p.qtyleft) * p.cost, 0));
+  if (profitEl) profitEl.textContent = fmtMoney(products.reduce((s, p) => s + Math.max(0, p.qtyleft) * (p.price - p.cost), 0));
+
+  const nameList = document.getElementById('inv-name-list');
+  if (nameList) {
+    nameList.innerHTML = products.map(p => `<option value="${p.name.replace(/"/g, '&quot;')}"></option>`).join('');
+  }
+
+  const sumBody = document.getElementById('inv-summary-tbody');
+  if (sumBody) {
+    const q = (document.getElementById('inv-search')?.value || '').trim().toLowerCase();
+    const filtered = products.filter(p => !q || p.name.toLowerCase().includes(q) || p.barcode.toLowerCase().includes(q));
+    sumBody.innerHTML = filtered.length
+      ? filtered.map(p => `
+        <tr class="hover:bg-slate-50">
+          <td class="p-3 font-medium text-slate-800">
+            ${p.name}
             ${getExpiryBadgeForProduct(p.name)}
           </td>
           <td class="p-3 text-right font-bold ${p.qtyleft <= 0 ? 'text-rose-600' : p.qtyleft <= 5 ? 'text-amber-600' : 'text-emerald-700'}">${p.qtyleft}</td>
@@ -228,92 +256,6 @@ function lookupBarcode(code) {
   }
 }
 
-const invForm = document.getElementById('inv-form');
-if (invForm) {
-  invForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const name = document.getElementById('inv-name').value.trim();
-    const category = document.getElementById('inv-category').value;
-    const rawQty = Math.abs(Number(document.getElementById('inv-qty').value) || 0);
-    const qtyDelta = category.includes('(-)') ? -rawQty : rawQty;
-    const cost = Number(document.getElementById('inv-cost').value) || 0;
-    const price = Number(document.getElementById('inv-price').value) || 0;
-    const barcode = (document.getElementById('inv-barcode')?.value || '').trim();
-    const product_type = document.getElementById('inv-product-type')?.value || 'อาหาร/ขนม';
-    const expiry_date = document.getElementById('inv-expiry-date')?.value || '';
-    const note = (document.getElementById('inv-note')?.value || '').trim();
-    const slip_url = pendingSlipData.inv || '';
-    if (editingInvIndex === null && !slip_url) {
-      showToast('กรุณาแนบรูปสลิป/บิลซื้อสินค้าก่อนบันทึก', true);
-      return;
-    }
-    const timestamp = new Date().toISOString().replace('T', ' ').slice(0, 19);
-
-    if (editingInvIndex !== null) {
-      if (!canEditDelete()) { showToast('เฉพาะ Admin เท่านั้นที่แก้ไขได้', true); return; }
-      const idx = editingInvIndex;
-      const oldItem = inventory[idx] || {};
-      const finalSlip = slip_url || oldItem.slip_url || '';
-      const updated = { ...oldItem, name, category, qty: qtyDelta, qtyleft: oldItem.qtyleft ?? qtyDelta, cost, price, barcode, product_type, note, slip_url: finalSlip };
-      inventory[idx] = updated;
-      localStorage.setItem('coop_inventory', JSON.stringify(inventory));
-      cancelEditInv();
-      renderAll();
-      const ok = await sendToSheet({ action: 'inv_update', id: oldItem.id ?? '', rowIndex: idx, timestamp: oldItem.timestamp || timestamp, name, category, qty: qtyDelta, qtyleft: updated.qtyleft, cost, price, barcode, product_type, note, slip_url: finalSlip });
-      if (ok) { showToast('แก้ไขรายการคลังสินค้าแล้ว'); await syncFromSheets(false); }
-      return;
-    }
-
-    let prevLeft = 0;
-    for (let i = inventory.length - 1; i >= 0; i--) {
-      if (String(inventory[i].name || '').trim() === name) { prevLeft = Number(inventory[i].qtyleft) || 0; break; }
-    }
-    const qtyleft = prevLeft + qtyDelta;
-
-    const item = { timestamp, name, category, qty: qtyDelta, qtyleft, cost, price, barcode, product_type, note, slip_url };
-    inventory.push(item);
-    localStorage.setItem('coop_inventory', JSON.stringify(inventory));
-
-    const ok = await sendToSheet({ action: 'inv_add', timestamp, name, category, qty: qtyDelta, qtyleft, cost, price, barcode, product_type, expiry_date, note, slip_url });
-    if (!ok) {
-      inventory.pop();
-      localStorage.setItem('coop_inventory', JSON.stringify(inventory));
-      renderAll();
-      return;
-    }
-
-    const totalCostInput = Number(document.getElementById('inv-total-cost')?.value) || (rawQty * cost);
-    let txOk = true;
-    if (qtyDelta > 0 && totalCostInput > 0) {
-      const txItem = {
-        date: todayStr(),
-        member: currentUser ? currentUser.username : 'system',
-        type: 'expense',
-        category: 'ซื้อสินค้าเข้าร้าน',
-        amount: Number(totalCostInput.toFixed(2)),
-        note: `คลังสินค้า: ${name} x${rawQty}${expiry_date ? ' (หมดอายุ ' + expiry_date + ')' : ''}`,
-        slip_url
-      };
-      transactions.push(txItem);
-      localStorage.setItem('coop_tx', JSON.stringify(transactions));
-      txOk = await sendToSheet({ action: 'tx_add', ...txItem });
-    }
-
-    invForm.reset();
-    clearSlipInput('inv');
-    document.getElementById('inv-cost').value = '0';
-    document.getElementById('inv-price').value = '0';
-    calcInvProfit();
-    updateInvPrevQty();
-    renderAll();
-
-    if (txOk) {
-      showToast('บันทึกคลังสินค้าและรายจ่ายขึ้นฐานข้อมูลแล้ว');
-      await syncFromSheets(false);
-    }
-  });
-}
-
 function editInv(index) {
   if (!canEditDelete()) { showToast('เฉพาะ Admin เท่านั้นที่แก้ไขได้', true); return; }
   const it = inventory[index];
@@ -335,7 +277,8 @@ function editInv(index) {
 
 function cancelEditInv() {
   editingInvIndex = null;
-  if (invForm) invForm.reset();
+  const form = document.getElementById('inv-form');
+  if (form) form.reset();
   clearSlipInput('inv');
   document.getElementById('inv-cost').value = '0';
   document.getElementById('inv-price').value = '0';

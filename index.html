@@ -159,6 +159,20 @@
     </div>
   </div>
 
+  <!-- Modal แสดงรูปสลิปการโอนเงินขนาดใหญ่ -->
+  <div id="slip-view-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 backdrop-blur-sm p-4" onclick="if(event.target===this)closeSlipViewModal()">
+    <div class="bg-white rounded-3xl max-w-md w-full p-5 shadow-2xl space-y-3 text-center">
+      <div class="flex items-center justify-between gap-2">
+        <h3 id="slip-view-title" class="font-heading font-bold text-base text-slate-800">🧾 รูปสลิปการโอนเงิน</h3>
+        <button type="button" onclick="closeSlipViewModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-sm">✕</button>
+      </div>
+      <div class="p-2 rounded-2xl bg-slate-50 border border-slate-200 max-h-[65vh] overflow-y-auto">
+        <img id="slip-view-img" src="" alt="สลิปการโอนเงิน" class="w-full h-auto rounded-xl mx-auto" />
+      </div>
+      <button type="button" onclick="closeSlipViewModal()" class="w-full py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-heading font-medium text-sm transition">ปิดหน้าต่าง</button>
+    </div>
+  </div>
+
   <!-- ==================== LOGIN SCREEN ==================== -->
   <div id="login-screen" class="min-h-screen flex items-center justify-center p-4">
     <div class="glass-card w-full max-w-md rounded-3xl p-8">
@@ -523,6 +537,14 @@
               <label class="block text-sm font-medium text-slate-700 mb-1">หมายเหตุ</label>
               <input type="text" id="tx-note" placeholder="รายละเอียดเพิ่มเติม (ถ้ามี)" class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 outline-none" />
             </div>
+            <div class="sm:col-span-2 p-3 rounded-xl bg-slate-50 border border-dashed border-slate-300 space-y-2">
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <label for="tx-slip" class="text-sm font-medium text-slate-700">🧾 แนบรูปสลิปการโอนเงิน (ถ้ามี)</label>
+                <button type="button" id="tx-slip-clear-btn" onclick="clearSlipInput('tx')" class="hidden text-xs text-rose-600 hover:underline">ลบรูป</button>
+              </div>
+              <input type="file" id="tx-slip" accept="image/*" onchange="handleSlipUpload(event, 'tx')" class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-emerald-100 file:text-emerald-800 file:font-medium hover:file:bg-emerald-200 cursor-pointer" />
+              <img id="tx-slip-preview" src="" alt="ตัวอย่างสลิป" class="hidden max-h-40 rounded-lg border border-slate-200 mx-auto" />
+            </div>
             <div class="sm:col-span-2 pt-2">
               <button type="submit" id="tx-submit-btn" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-900 hover:from-emerald-600 hover:to-emerald-800 text-white font-heading font-medium shadow transition">
                 บันทึกรายการ
@@ -630,6 +652,14 @@
               <div>
                 <label class="block text-sm font-medium text-slate-700 mb-1">หมายเหตุ</label>
                 <input type="text" id="share-note" placeholder="เช่น ซื้อหุ้นรอบแรก" class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none" />
+              </div>
+              <div class="p-3 rounded-xl bg-slate-50 border border-dashed border-slate-300 space-y-2">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                  <label for="share-slip" class="text-sm font-medium text-slate-700">🧾 แนบรูปสลิปโอนค่าหุ้น (ถ้ามี)</label>
+                  <button type="button" id="share-slip-clear-btn" onclick="clearSlipInput('share')" class="hidden text-xs text-rose-600 hover:underline">ลบรูป</button>
+                </div>
+                <input type="file" id="share-slip" accept="image/*" onchange="handleSlipUpload(event, 'share')" class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-emerald-100 file:text-emerald-800 file:font-medium hover:file:bg-emerald-200 cursor-pointer" />
+                <img id="share-slip-preview" src="" alt="ตัวอย่างสลิป" class="hidden max-h-40 rounded-lg border border-slate-200 mx-auto" />
               </div>
               <button type="submit" id="share-submit-btn" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-900 hover:from-emerald-600 hover:to-emerald-800 text-white font-heading font-medium shadow transition">
                 บันทึกการซื้อหุ้น
@@ -826,6 +856,14 @@
               <div>
                 <label class="block text-sm font-medium text-slate-700 mb-1">หมายเหตุ</label>
                 <input type="text" id="inv-note" placeholder="รายละเอียดเพิ่มเติม (ถ้ามี)" class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-emerald-500" />
+              </div>
+              <div class="p-3 rounded-xl bg-slate-50 border border-dashed border-slate-300 space-y-2">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                  <label for="inv-slip" class="text-xs font-medium text-slate-700">🧾 แนบรูปสลิป/บิลซื้อสินค้า (ถ้ามี)</label>
+                  <button type="button" id="inv-slip-clear-btn" onclick="clearSlipInput('inv')" class="hidden text-xs text-rose-600 hover:underline">ลบรูป</button>
+                </div>
+                <input type="file" id="inv-slip" accept="image/*" onchange="handleSlipUpload(event, 'inv')" class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-emerald-100 file:text-emerald-800 file:font-medium hover:file:bg-emerald-200 cursor-pointer" />
+                <img id="inv-slip-preview" src="" alt="ตัวอย่างสลิป" class="hidden max-h-36 rounded-lg border border-slate-200 mx-auto" />
               </div>
               <button type="submit" id="inv-submit-btn" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-900 hover:from-emerald-600 hover:to-emerald-800 text-white font-heading font-medium shadow transition">
                 บันทึกคลังสินค้า

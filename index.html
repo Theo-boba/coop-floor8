@@ -92,28 +92,63 @@
     </div>
   </div>
 
-  <!-- Modal พิมพ์ป้ายราคา & บาร์โค้ด (Barcode Generator) -->
+  <!-- Modal พิมพ์ป้ายราคา & บาร์โค้ด -->
   <div id="barcode-print-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
     <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
       <div class="text-center">
-        <h3 class="font-heading font-bold text-lg text-slate-800">🏷️ ป้ายราคา & บาร์โค้ดสหกรณ์</h3>
-        <p class="text-xs text-slate-500">สั่งพิมพ์ไปแปะที่กล่องสินค้าหรือชั้นวางได้เลย</p>
+        <h3 class="font-heading font-bold text-lg text-slate-800">🏷️ พิมพ์ป้ายราคา & บาร์โค้ด</h3>
+        <p class="text-xs text-slate-500">ตรวจสอบตัวอย่างป้ายก่อนสั่งพิมพ์</p>
       </div>
-      <div id="barcode-label-area" class="p-5 rounded-2xl bg-slate-50 border-2 border-dashed border-slate-300 text-center space-y-2">
-        <div id="bc-label-name" class="font-heading font-bold text-lg text-slate-800">ชื่อสินค้า</div>
+      <div class="p-4 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 text-center space-y-1">
+        <div id="bc-label-name" class="font-heading font-bold text-base text-slate-800">ชื่อสินค้า</div>
         <div id="bc-label-price" class="font-heading font-bold text-2xl text-emerald-700">฿0.00</div>
-        <div class="flex justify-center bg-white py-2 rounded-xl border border-slate-200">
+        <div class="flex justify-center pt-1">
           <svg id="bc-label-svg"></svg>
         </div>
-        <div class="text-[10px] text-slate-400">สหกรณ์ชั้น 8</div>
+        <div class="text-[10px] text-slate-500">สหกรณ์ชั้น 8</div>
       </div>
-      <div class="flex items-center justify-between gap-2 text-xs">
-        <label class="text-slate-600 font-medium">จำนวนป้ายที่จะพิมพ์:</label>
-        <input type="number" id="bc-print-qty" min="1" max="40" value="4" class="w-20 px-2.5 py-1.5 rounded-lg border border-slate-300 text-center font-semibold outline-none" />
+      <div>
+        <label class="block text-xs font-medium text-slate-700 mb-1">จำนวนป้ายที่ต้องการพิมพ์ (1–40 ป้าย)</label>
+        <input type="number" id="bc-print-qty" min="1" max="40" value="4" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-indigo-500" />
       </div>
       <div class="grid grid-cols-2 gap-2 pt-1">
         <button type="button" onclick="closeBarcodePrintModal()" class="py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-heading font-medium text-sm transition">ปิด</button>
         <button type="button" onclick="printBarcodeLabels()" class="py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-heading font-semibold text-sm shadow transition">🖨️ สั่งพิมพ์ป้าย</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal ใบสั่งซื้อของเข้าอัตโนมัติ (Smart Restock List) -->
+  <div id="restock-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl space-y-4 max-h-[85vh] flex flex-col">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 class="font-heading font-bold text-lg text-slate-800">🛍️ ใบสั่งซื้อของเข้าอัตโนมัติ (Smart Restock List)</h3>
+          <p class="text-xs text-slate-500">ดึงเฉพาะสินค้าที่คงเหลือ ≤ 5 ชิ้น ปรับจำนวนที่ต้องการซื้อเพื่อคำนวณงบได้ทันที</p>
+        </div>
+        <span id="restock-count-badge" class="px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-heading font-semibold">0 รายการ</span>
+      </div>
+      <div class="overflow-y-auto flex-1 border border-slate-200 rounded-2xl">
+        <table class="w-full text-sm text-left border-collapse">
+          <thead class="sticky top-0 bg-slate-100 text-slate-600">
+            <tr>
+              <th class="p-3">ชื่อสินค้า</th>
+              <th class="p-3 text-right">คงเหลือ</th>
+              <th class="p-3 text-right">ทุน/ชิ้น</th>
+              <th class="p-3 text-center w-28">จำนวนที่จะซื้อ</th>
+              <th class="p-3 text-right">รวม (บาท)</th>
+            </tr>
+          </thead>
+          <tbody id="restock-tbody" class="divide-y divide-slate-200"></tbody>
+        </table>
+      </div>
+      <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 flex flex-wrap items-center justify-between gap-2">
+        <span class="font-heading font-semibold text-emerald-900 text-sm">💰 งบประมาณที่ต้องเตรียมโดยประมาณ</span>
+        <span id="restock-total-budget" class="text-2xl font-heading font-bold text-emerald-700">฿0.00</span>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
+        <button type="button" onclick="closeRestockModal()" class="py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-heading font-medium text-sm transition">ปิด</button>
+        <button type="button" onclick="copyRestockList()" class="col-span-1 sm:col-span-2 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-heading font-semibold text-sm shadow transition">📋 คัดลอกรายการส่งแชท</button>
       </div>
     </div>
   </div>
@@ -129,7 +164,6 @@
         <p class="text-sm text-slate-500 mt-1">ระบบจัดการบัญชี หุ้น และข้อมูลการเงิน</p>
       </div>
 
-      <!-- สลับแท็บ เข้าสู่ระบบ / สร้างบัญชี -->
       <div class="grid grid-cols-2 gap-1 p-1 mb-5 bg-slate-100 rounded-xl">
         <button type="button" id="auth-tab-login" onclick="switchAuthTab('login')" class="py-2 rounded-lg text-sm font-heading font-medium bg-white text-emerald-800 shadow-sm transition">
           เข้าสู่ระบบ
@@ -153,7 +187,6 @@
         </button>
       </form>
 
-      <!-- ฟอร์มสร้างบัญชีใหม่ -->
       <form id="register-form" class="hidden space-y-4">
         <div>
           <label class="block text-sm font-medium text-slate-700 mb-1">รหัสเข้าร่วมสหกรณ์ (Invite Code)</label>
@@ -190,14 +223,13 @@
       </form>
 
       <div class="mt-5 pt-4 border-t border-slate-200 text-center text-xs text-slate-500">
-        ซิงค์ข้อมูลอัตโนมัติกับ Google Sheets
+        ซิงค์ข้อมูลอัตโนมัติกับ Cloudflare D1
       </div>
     </div>
   </div>
 
   <!-- ==================== MAIN APP SCREEN ==================== -->
   <div id="app-screen" class="hidden min-h-screen flex flex-col">
-    <!-- Header / Navbar -->
     <header class="top-nav sticky top-0 z-30 text-white">
       <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-3">
@@ -209,7 +241,6 @@
         </div>
 
         <div class="flex items-center gap-2 flex-wrap">
-          <!-- Theme Switcher (5 Designs) -->
           <select id="theme-switcher" onchange="setTheme(this.value)" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white/95 text-slate-800 border border-slate-200 outline-none cursor-pointer">
             <option value="emerald">ธีม 1: เขียวมรกตเข้ม</option>
             <option value="navy">ธีม 2: น้ำเงินพรีเมียม</option>
@@ -227,7 +258,6 @@
         </div>
       </div>
 
-      <!-- Navigation Tabs -->
       <div class="max-w-7xl mx-auto px-4 pb-3 flex gap-2 overflow-x-auto">
         <button data-tab="dashboard" onclick="switchTab('dashboard')" class="tab-btn active px-4 py-2 rounded-xl text-sm font-medium bg-white/15 hover:bg-white/25 whitespace-nowrap">📊 แดชบอร์ด</button>
         <button data-tab="pos" onclick="switchTab('pos')" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-white/15 hover:bg-white/25 whitespace-nowrap">🛒 หน้าร้าน (POS)</button>
@@ -236,16 +266,14 @@
         <button data-tab="shares" onclick="switchTab('shares')" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-white/15 hover:bg-white/25 whitespace-nowrap">📈 หุ้นสหกรณ์</button>
         <button data-tab="inventory" onclick="switchTab('inventory')" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium bg-white/15 hover:bg-white/25 whitespace-nowrap">📦 คลังสินค้า</button>
         <button data-tab="users" id="nav-users" onclick="switchTab('users')" class="tab-btn hidden px-4 py-2 rounded-xl text-sm font-medium bg-white/15 hover:bg-white/25 whitespace-nowrap">👥 จัดการผู้ใช้</button>
-        <button data-tab="sheets" id="nav-sheets" onclick="switchTab('sheets')" class="tab-btn hidden px-4 py-2 rounded-xl text-sm font-medium bg-white/15 hover:bg-white/25 whitespace-nowrap">🔗 เชื่อม Google Sheets</button>
+        <button data-tab="sheets" id="nav-sheets" onclick="switchTab('sheets')" class="tab-btn hidden px-4 py-2 rounded-xl text-sm font-medium bg-white/15 hover:bg-white/25 whitespace-nowrap">🔗 ตั้งค่า API</button>
       </div>
     </header>
 
-    <!-- Main Content -->
     <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-6 space-y-6">
 
       <!-- ==================== TAB: DASHBOARD ==================== -->
       <section id="tab-dashboard" class="space-y-6">
-        <!-- KPI Cards -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div class="glass-card rounded-2xl p-5 border-l-4 border-emerald-500">
             <p class="text-sm text-slate-500 font-medium">รายได้รวม</p>
@@ -262,7 +290,6 @@
           </div>
         </div>
 
-        <!-- Line Chart for Marketing -->
         <div class="glass-card rounded-2xl p-6">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
             <div>
@@ -284,7 +311,6 @@
           </div>
         </div>
 
-        <!-- Category Bar Chart -->
         <div class="glass-card rounded-2xl p-6">
           <div class="mb-4">
             <h2 class="font-heading font-bold text-lg text-slate-800">เปรียบเทียบรายรับ - รายจ่ายตามหมวดหมู่</h2>
@@ -295,7 +321,6 @@
           </div>
         </div>
 
-        <!-- Top Products Horizontal Bar Chart -->
         <div class="glass-card rounded-2xl p-6">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
             <div>
@@ -318,7 +343,6 @@
           </div>
         </div>
 
-        <!-- Recent 5 Activity -->
         <div class="glass-card rounded-2xl p-6">
           <h2 class="font-heading font-bold text-lg text-slate-800 mb-4">รายการล่าสุด 5 รายการ</h2>
           <div class="overflow-x-auto">
@@ -338,9 +362,8 @@
         </div>
       </section>
 
-      <!-- ==================== TAB: POS (หน้าร้านค้า) ==================== -->
+      <!-- ==================== TAB: POS ==================== -->
       <section id="tab-pos" class="hidden space-y-6">
-        <!-- การ์ดสรุปยอดขายประจำวัน (ปิดกะ / Close Shift) -->
         <div class="glass-card rounded-2xl p-5 border-l-4 border-emerald-500">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
             <h2 class="font-heading font-bold text-base sm:text-lg text-slate-800">📅 สรุปยอดขายวันนี้ (ปิดกะ)</h2>
@@ -364,118 +387,89 @@
               <p id="pos-daily-transfer" class="text-xl font-heading font-bold text-sky-700 mt-0.5">฿0.00</p>
             </div>
           </div>
-          <!-- ช่องกรอกเงินทอนตั้งต้นตอนเช้า -->
           <div class="mt-3 pt-3 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
             <div class="flex items-center gap-2">
               <label for="pos-starting-cash" class="text-xs font-medium text-slate-700 whitespace-nowrap">💰 เงินทอนตั้งต้นตอนเช้า (บาท):</label>
               <input type="number" step="1" min="0" id="pos-starting-cash" oninput="savePosStartingCash(this.value)" placeholder="0" class="w-32 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-800 outline-none focus:ring-2 focus:ring-emerald-500" />
             </div>
             <div class="sm:text-right">
-              <span class="text-xs text-slate-600">เงินสดสุทธิในลิ้นชัก (ขายสด + เงินทอนตั้งต้น): </span>
+              <span class="text-xs text-slate-600">เงินสดสุทธิที่ต้องมีในลิ้นชัก (ขายสด + เงินทอนตั้งต้น): </span>
               <span id="pos-daily-drawer-total" class="text-base font-heading font-bold text-emerald-700">฿0.00</span>
             </div>
           </div>
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <!-- ซ้าย: สแกนบาร์โค้ด & เลือกสินค้า -->
           <div class="glass-card rounded-2xl p-6 lg:col-span-2 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 class="font-heading font-bold text-xl text-slate-800">🛒 หน้าร้านขายสินค้า (POS)</h2>
-                <p class="text-xs text-slate-500">สแกนบาร์โค้ดหรือแตะที่สินค้าเพื่อเพิ่มลงตะกร้า</p>
-              </div>
+              <h2 class="font-heading font-bold text-xl text-slate-800">🛒 หน้าร้านค้า (POS)</h2>
               <div class="flex items-center gap-2 flex-wrap">
-                <button type="button" onclick="openCustomerDisplay()" class="px-3.5 py-2 rounded-xl text-sm font-medium bg-sky-600 hover:bg-sky-700 text-white shadow transition">
-                  🖥️ จอฝั่งลูกค้า
+                <button type="button" onclick="openCustomerDisplay()" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-sky-600 hover:bg-sky-700 text-white shadow transition">
+                  🖥️ เปิดจอฝั่งลูกค้า
                 </button>
-                <button type="button" id="pos-scanner-btn" onclick="togglePosScanner()" class="px-3.5 py-2 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow transition">
+                <button type="button" id="pos-scanner-btn" onclick="togglePosScanner()" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white shadow transition">
                   📷 เปิดกล้องสแกนขาย
                 </button>
               </div>
             </div>
 
-            <!-- กล้องสแกนสำหรับหน้าร้าน -->
-            <div id="pos-scanner-wrap" class="hidden p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-              <div id="pos-barcode-reader" class="w-full max-w-md mx-auto rounded-lg overflow-hidden bg-black"></div>
-              <div class="flex flex-col sm:flex-row items-center justify-center gap-2 pt-1">
-                <button type="button" id="pos-trigger-scan-btn" onclick="triggerPosManualScan()" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-heading font-semibold text-sm shadow transition">
-                  ⚡ กดสแกนชิ้นนี้
-                </button>
-                <span id="pos-scan-status" class="text-xs text-slate-500">เล็งบาร์โค้ดให้อยู่ในกรอบ แล้วกดปุ่มเพื่อสแกน</span>
+            <div class="flex gap-2">
+              <input type="text" id="pos-search-input" oninput="renderPosCatalog()" onkeydown="if(event.key==='Enter'){event.preventDefault();posScanOrSearch();}" placeholder="ค้นหาชื่อสินค้า หรือยิงบาร์โค้ด..." class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm outline-none focus:ring-2 focus:ring-emerald-500" />
+              <button type="button" onclick="posScanOrSearch()" class="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium transition">เพิ่ม</button>
+            </div>
+
+            <div id="pos-scanner-wrap" class="hidden p-3 rounded-2xl bg-slate-900 text-white space-y-2">
+              <div id="pos-barcode-reader" class="w-full max-w-sm mx-auto rounded-xl overflow-hidden bg-black"></div>
+              <div class="flex items-center justify-between gap-2 text-xs">
+                <span id="pos-scan-status" class="text-emerald-300">พร้อมสแกนบาร์โค้ด...</span>
+                <button type="button" onclick="triggerPosManualScan()" class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium">สแกนชิ้นถัดไป</button>
               </div>
             </div>
 
-            <!-- ช่องพิมพ์ / ยิงเครื่องบาร์โค้ด -->
-            <div class="flex gap-2">
-              <input type="text" id="pos-search-input" onkeydown="if(event.key==='Enter'){event.preventDefault();posScanOrSearch();}" oninput="renderPosCatalog()" placeholder="ยิงบาร์โค้ด หรือพิมพ์ชื่อสินค้าแล้วกด Enter..." class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm outline-none focus:ring-2 focus:ring-emerald-500" />
-              <button type="button" onclick="posScanOrSearch()" class="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium">เพิ่ม</button>
-            </div>
-
-            <!-- รายการสินค้าให้กดเลือก -->
-            <div id="pos-catalog" class="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-[420px] overflow-y-auto pr-1"></div>
+            <div id="pos-catalog" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-[480px] overflow-y-auto pr-1"></div>
           </div>
 
-          <!-- ขวา: ตะกร้าสินค้า & คิดเงิน -->
           <div class="glass-card rounded-2xl p-6 flex flex-col justify-between space-y-4">
             <div class="space-y-3">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <h3 class="font-heading font-bold text-lg text-slate-800">ตะกร้าสินค้า</h3>
-                <div class="flex items-center gap-1.5">
-                  <button type="button" onclick="holdPosBill()" class="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-800 text-xs font-heading font-medium transition">
-                    ⏸️ พักบิล
-                  </button>
-                  <button type="button" id="pos-resume-btn" onclick="resumePosBill()" class="hidden px-2.5 py-1 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-800 text-xs font-heading font-medium transition">
-                    ▶️ เรียกบิล (0)
-                  </button>
-                  <button type="button" onclick="clearPosCart()" class="text-xs text-rose-600 hover:underline ml-1">ล้างตะกร้า</button>
-                </div>
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="font-heading font-bold text-lg text-slate-800">ตะกร้าสินค้า (<span id="pos-cart-count">0 ชิ้น</span>)</h3>
+                <button type="button" onclick="clearPosCart()" class="text-xs text-rose-600 hover:underline">ล้างตะกร้า</button>
               </div>
               <div id="pos-cart-list" class="divide-y divide-slate-200 max-h-64 overflow-y-auto"></div>
             </div>
 
-            <div class="space-y-3 pt-4 border-t border-slate-200">
-              <div class="flex justify-between items-center text-sm text-slate-600">
-                <span>จำนวนรวม</span>
-                <span id="pos-cart-count" class="font-semibold">0 ชิ้น</span>
-              </div>
-              <div class="flex justify-between items-center">
-                <span class="font-heading font-bold text-slate-800">ยอดรวมสุทธิ</span>
+            <div class="space-y-3 pt-3 border-t border-slate-200">
+              <div class="flex justify-between items-end">
+                <span class="font-heading font-semibold text-slate-600">ยอดรวมสุทธิ</span>
                 <span id="pos-cart-total" class="text-2xl font-heading font-bold text-emerald-700">฿0.00</span>
               </div>
 
-              <!-- เลือกวิธีชำระเงิน -->
-              <div>
-                <label class="block text-xs font-medium text-slate-600 mb-1">วิธีชำระเงิน</label>
-                <div class="grid grid-cols-2 gap-2">
-                  <button type="button" id="pos-pay-cash-btn" onclick="setPosPaymentMethod('cash')" class="py-2 rounded-xl text-xs font-heading font-semibold border-2 border-emerald-600 bg-emerald-50 text-emerald-800 transition">
-                    💵 เงินสด
-                  </button>
-                  <button type="button" id="pos-pay-transfer-btn" onclick="setPosPaymentMethod('transfer')" class="py-2 rounded-xl text-xs font-heading font-semibold border-2 border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition">
-                    📱 โอน / พร้อมเพย์
-                  </button>
-                </div>
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" id="pos-pay-cash-btn" onclick="setPosPaymentMethod('cash')" class="py-2 rounded-xl text-xs font-heading font-semibold border-2 border-emerald-600 bg-emerald-50 text-emerald-800 transition">💵 เงินสด</button>
+                <button type="button" id="pos-pay-transfer-btn" onclick="setPosPaymentMethod('transfer')" class="py-2 rounded-xl text-xs font-heading font-semibold border-2 border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition">📱 โอน / พร้อมเพย์</button>
               </div>
 
-              <div id="pos-cash-section" class="grid grid-cols-2 gap-2 pt-1">
+              <div id="pos-cash-section" class="grid grid-cols-2 gap-2">
                 <div>
-                  <label class="block text-xs font-medium text-slate-600 mb-1">รับเงินสด (บาท)</label>
-                  <input type="number" step="0.01" min="0" id="pos-cash-received" oninput="updatePosChange()" placeholder="0.00" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-emerald-500" />
+                  <label class="block text-[11px] font-medium text-slate-600 mb-1">รับเงินสด (บาท)</label>
+                  <input type="number" id="pos-cash-received" oninput="updatePosChange()" placeholder="0" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold outline-none focus:ring-2 focus:ring-emerald-500" />
                 </div>
                 <div>
-                  <label class="block text-xs font-medium text-slate-600 mb-1">เงินทอน (บาท)</label>
+                  <label class="block text-[11px] font-medium text-slate-600 mb-1">เงินทอน</label>
                   <div id="pos-change" class="w-full px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-sm font-heading font-bold text-sky-700">฿0.00</div>
                 </div>
               </div>
 
-              <!-- ปุ่มแสดง QR พร้อมเพย์ -->
-              <div id="pos-transfer-section" class="hidden pt-1">
-                <button type="button" onclick="openPosQrModal()" class="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-heading font-semibold text-sm shadow transition">
-                  📱 แสดง QR พร้อมเพย์ล็อกยอดเงิน
-                </button>
+              <div id="pos-transfer-section" class="hidden">
+                <button type="button" onclick="openPosQrModal()" class="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-heading font-semibold shadow transition">📱 แสดง QR พร้อมเพย์</button>
               </div>
 
-              <button type="button" onclick="checkoutPos()" id="pos-checkout-btn" class="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-800 hover:from-emerald-500 hover:to-emerald-700 text-white font-heading font-bold text-base shadow-lg transition">
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" onclick="holdPosBill()" class="py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-800 text-xs font-heading font-semibold transition">⏸️ พักบิล</button>
+                <button type="button" id="pos-resume-btn" onclick="resumePosBill()" class="hidden py-2 rounded-xl bg-indigo-100 hover:bg-indigo-200 text-indigo-800 text-xs font-heading font-semibold transition">▶️ เรียกบิล (0)</button>
+              </div>
+
+              <button type="button" onclick="checkoutPos()" class="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-800 hover:from-emerald-500 hover:to-emerald-700 text-white font-heading font-bold shadow-lg transition">
                 ✅ คิดเงิน & บันทึกการขาย
               </button>
             </div>
@@ -561,7 +555,6 @@
 
       <!-- ==================== TAB: SHARES ==================== -->
       <section id="tab-shares" class="hidden space-y-6">
-        <!-- Share KPI -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div class="glass-card rounded-2xl p-5">
             <p class="text-sm text-slate-500">จำนวนหุ้นทั้งหมด</p>
@@ -578,7 +571,6 @@
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <!-- Share Form -->
           <div class="glass-card rounded-2xl p-6">
             <h2 class="font-heading font-bold text-lg text-slate-800 mb-4">บันทึกการซื้อหุ้น</h2>
             <form id="share-form" class="space-y-4">
@@ -617,7 +609,6 @@
             </form>
           </div>
 
-          <!-- Share Chart -->
           <div class="glass-card rounded-2xl p-6 flex flex-col">
             <h2 class="font-heading font-bold text-lg text-slate-800 mb-4">สัดส่วนการถือหุ้น (%)</h2>
             <div class="relative flex-1 min-h-[260px]">
@@ -626,7 +617,6 @@
           </div>
         </div>
 
-        <!-- Share History Table -->
         <div class="glass-card rounded-2xl p-6">
           <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
             <h2 class="font-heading font-bold text-lg text-slate-800">ประวัติการซื้อหุ้น</h2>
@@ -653,7 +643,6 @@
 
       <!-- ==================== TAB: INVENTORY ==================== -->
       <section id="tab-inventory" class="hidden space-y-6">
-        <!-- KPI Cards -->
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <div class="glass-card rounded-2xl p-5 border-l-4 border-indigo-500">
             <p class="text-xs sm:text-sm text-slate-500 font-medium">รายการสินค้า (SKU)</p>
@@ -673,26 +662,24 @@
           </div>
         </div>
 
-        <!-- การ์ดแจ้งเตือนวันหมดอายุ (FEFO: เตือนภายใน 14 วัน / หมดอายุแล้ว) -->
-        <div id="inv-expiry-alert-card" class="hidden glass-card rounded-2xl p-4 border-l-4 border-rose-500 bg-rose-50/60">
+        <!-- การ์ดแจ้งเตือนสินค้าใกล้หมดอายุ (FEFO) -->
+        <div id="inv-expiry-alert-card" class="hidden glass-card rounded-2xl p-5 border-l-4 border-rose-500 bg-rose-50/70">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-            <h3 class="font-heading font-bold text-sm text-rose-800">⚠️ แจ้งเตือนสินค้าใกล้หมดอายุ / หมดอายุแล้ว (เรียงตาม FEFO)</h3>
-            <span id="inv-expiry-alert-count" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">0 ล็อต</span>
+            <h3 class="font-heading font-bold text-base text-rose-800">⚠️ แจ้งเตือนล็อตใกล้หมดอายุ (ภายใน 14 วัน)</h3>
+            <span id="inv-expiry-alert-count" class="px-2.5 py-0.5 rounded-full bg-rose-200 text-rose-800 text-xs font-semibold">0 ล็อต</span>
           </div>
           <div id="inv-expiry-alert-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs"></div>
         </div>
 
-        <!-- Form & Summary -->
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div class="glass-card rounded-2xl p-6 lg:col-span-1">
             <h2 class="font-heading font-bold text-lg text-slate-800 mb-4">บันทึกสินค้าเข้า / ออก</h2>
             <form id="inv-form" class="space-y-3">
-              <!-- ระบบสแกนบาร์โค้ด -->
               <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
                 <div class="flex items-center justify-between gap-2 flex-wrap">
-                  <label class="text-xs font-semibold text-slate-700">รหัสบาร์โค้ด / SKU (รองรับเครื่องยิง)</label>
-                  <div class="flex items-center gap-1.5">
-                    <button type="button" onclick="generateCoopBarcode()" class="px-2 py-1 rounded-lg text-[11px] font-medium bg-amber-100 hover:bg-amber-200 text-amber-800 transition">
+                  <label class="text-xs font-semibold text-slate-700">รหัสบาร์โค้ด / SKU</label>
+                  <div class="flex gap-1.5">
+                    <button type="button" onclick="generateCoopBarcode()" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-emerald-600 hover:bg-emerald-700 text-white transition">
                       ✨ สร้างรหัส
                     </button>
                     <button type="button" id="barcode-toggle-btn" onclick="toggleBarcodeScanner()" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white transition">
@@ -700,7 +687,7 @@
                     </button>
                   </div>
                 </div>
-                <input type="text" id="inv-barcode" oninput="lookupBarcode(this.value)" placeholder="ยิงบาร์โค้ด หรือกดสร้างรหัสอัตโนมัติ" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm outline-none focus:ring-2 focus:ring-indigo-500" />
+                <input type="text" id="inv-barcode" oninput="lookupBarcode(this.value)" placeholder="ยิงบาร์โค้ด หรือกดสร้างรหัสใหม่" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm outline-none focus:ring-2 focus:ring-indigo-500" />
                 <div id="barcode-reader-wrap" class="hidden pt-2">
                   <div id="barcode-reader" class="w-full rounded-lg overflow-hidden bg-black"></div>
                   <p class="text-[11px] text-slate-500 mt-1 text-center">ส่องบาร์โค้ดให้อยู่ในกรอบ ระบบจะดึงข้อมูลสินค้าให้อัตโนมัติ</p>
@@ -728,8 +715,8 @@
                 </select>
               </div>
               <div>
-                <label class="block text-sm font-medium text-slate-700 mb-1">📅 วันหมดอายุของล็อตนี้ (ไม่บังคับ)</label>
-                <input type="date" id="inv-expiry-date" class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none focus:ring-2 focus:ring-amber-500" />
+                <label class="block text-sm font-medium text-slate-700 mb-1">วันหมดอายุของล็อตนี้ (ถ้ามี — FEFO)</label>
+                <input type="date" id="inv-expiry-date" class="w-full px-3 py-2 rounded-xl border border-amber-300 bg-amber-50/40 outline-none focus:ring-2 focus:ring-amber-500" />
               </div>
               <div class="grid grid-cols-2 gap-3">
                 <div>
@@ -772,7 +759,12 @@
           <div class="glass-card rounded-2xl p-6 lg:col-span-2">
             <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
               <h2 class="font-heading font-bold text-lg text-slate-800">สรุปสินค้าคงเหลือปัจจุบัน</h2>
-              <input type="text" id="inv-search" oninput="renderInventory()" placeholder="ค้นหาชื่อสินค้า..." class="w-full sm:w-56 px-3 py-1.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-emerald-500" />
+              <div class="flex items-center gap-2 flex-wrap w-full sm:w-auto">
+                <button type="button" onclick="openRestockModal()" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs sm:text-sm font-heading font-semibold shadow-sm transition whitespace-nowrap">
+                  🛍️ ดูของที่ต้องซื้อเพิ่ม
+                </button>
+                <input type="text" id="inv-search" oninput="renderInventory()" placeholder="ค้นหาชื่อสินค้า..." class="flex-1 sm:w-48 px-3 py-1.5 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-emerald-500" />
+              </div>
             </div>
             <div class="overflow-x-auto">
               <table class="w-full text-sm text-left border-collapse">
@@ -783,8 +775,8 @@
                     <th class="p-3 text-right">ทุน/ชิ้น</th>
                     <th class="p-3 text-right">ราคาขาย</th>
                     <th class="p-3 text-right">มูลค่าทุน</th>
-                    <th class="p-3 text-center">สถานะ / ล็อตหมดอายุ</th>
-                    <th class="p-3 text-center rounded-tr-xl">ป้าย</th>
+                    <th class="p-3 text-center">สถานะ / ล็อต</th>
+                    <th class="p-3 text-center rounded-tr-xl">ป้ายราคา</th>
                   </tr>
                 </thead>
                 <tbody id="inv-summary-tbody" class="divide-y divide-slate-200"></tbody>
@@ -793,7 +785,6 @@
           </div>
         </div>
 
-        <!-- Inventory History Table -->
         <div class="glass-card rounded-2xl p-6">
           <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
             <h2 class="font-heading font-bold text-lg text-slate-800">ประวัติการเคลื่อนไหวคลังสินค้า</h2>
@@ -871,11 +862,11 @@
         </div>
       </section>
 
-      <!-- ==================== TAB: SHEETS (ADMIN ONLY) ==================== -->
+      <!-- ==================== TAB: SHEETS / API (ADMIN ONLY) ==================== -->
       <section id="tab-sheets" class="hidden max-w-2xl mx-auto">
         <div class="glass-card rounded-2xl p-6 space-y-4">
-          <h2 class="font-heading font-bold text-xl text-slate-800">เชื่อมต่อ Google Sheets</h2>
-          <p class="text-sm text-slate-500">URL ของ Google Apps Script Web App ที่ใช้งานอยู่ในปัจจุบัน</p>
+          <h2 class="font-heading font-bold text-xl text-slate-800">ตั้งค่า API (Cloudflare Worker)</h2>
+          <p class="text-sm text-slate-500">URL ของ Cloudflare Worker API ที่ใช้งานอยู่ในปัจจุบัน</p>
           <input type="url" id="sheets-url-input" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm outline-none" />
           <div class="flex gap-2">
             <button onclick="saveSheetsUrl()" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-medium">บันทึก URL</button>

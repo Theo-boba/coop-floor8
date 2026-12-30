@@ -1011,6 +1011,28 @@ async function deleteShare(index) {
   if (res) { showToast('ลบรายการหุ้นแล้ว'); await syncFromSheets(false); }
 }
 
+function cancelEditShare() {
+  editingShareIndex = null;
+  const form = document.getElementById('share-form');
+  if (form) form.reset();
+  if (document.getElementById('share-date')) document.getElementById('share-date').value = todayStr();
+  if (document.getElementById('share-member')) document.getElementById('share-member').value = currentUser ? currentUser.username : '';
+  const cancelBtn = document.getElementById('share-cancel-edit-btn');
+  if (cancelBtn) cancelBtn.classList.add('hidden');
+  calcShareTotal();
+}
+
+function closeShareConfirmModal() {
+  const modal = document.getElementById('share-confirm-modal');
+  if (modal) modal.classList.add('hidden');
+}
+
+function confirmShareSubmit() {
+  closeShareConfirmModal();
+  const form = document.getElementById('share-form');
+  if (form) form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+}
+
 // ==================== INVENTORY & COST CALC ====================
 function calcInvUnitCost() {
   const totalCost = Number(document.getElementById('inv-total-cost')?.value) || 0;

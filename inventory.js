@@ -50,6 +50,9 @@ function renderInventory() {
   if (costEl) costEl.textContent = fmtMoney(products.reduce((s, p) => s + Math.max(0, p.qtyleft) * p.cost, 0));
   if (profitEl) profitEl.textContent = fmtMoney(products.reduce((s, p) => s + Math.max(0, p.qtyleft) * (p.price - p.cost), 0));
 
+  // เรียกฟังก์ชันแจ้งเตือนวันหมดอายุ (FEFO)
+  renderExpiryAlerts();
+
   const sumBody = document.getElementById('inv-summary-tbody');
   if (sumBody) {
     const q = (document.getElementById('inv-search')?.value || '').trim().toLowerCase();
@@ -57,7 +60,10 @@ function renderInventory() {
     sumBody.innerHTML = filtered.length
       ? filtered.map(p => `
         <tr class="hover:bg-slate-50">
-          <td class="p-3 font-medium text-slate-800">${p.name}</td>
+          <td class="p-3 font-medium text-slate-800">
+            ${p.name}
+            ${getExpiryBadgeForProduct(p.name)}
+          </td>
           <td class="p-3 text-right font-bold ${p.qtyleft <= 0 ? 'text-rose-600' : p.qtyleft <= 5 ? 'text-amber-600' : 'text-emerald-700'}">${p.qtyleft}</td>
           <td class="p-3 text-right">${fmtMoney(p.cost)}</td>
           <td class="p-3 text-right">${fmtMoney(p.price)}</td>
@@ -424,4 +430,110 @@ function copyRestockList() {
   } else {
     showToast('เบราว์เซอร์ไม่รองรับการคัดลอกอัตโนมัติ', true);
   }
+}
+
+// ==================== EXPIRY DATE ALERT (FEFO) ====================
+/**
+ * คำนวณจำนวนวันก่อนหมดอายุ (ติดลบ = หมดอายุแล้ว, 0 = หมดอายุวันนี้)
+ */
+function getDaysUntilExpiry(expiryDateStr) {
+  if (!expiryDateStr) return null;
+  const today = new Date(todayStr() + 'T00:00:00');
+  const exp = new Date(String(expiryDateStr).slice(0, 10) + 'T00:00:00');
+  if (Number.isNaN(exp.getTime())) return null;
+  return Math.round((exp - today) / (1000 * 60 * 60 * 24));
+}
+
+/**
+ * สร้างป้ายเตือนเล็กๆ ต่อท้ายชื่อสินค้าในตารางสรุปคลังสินค้า
+ */
+function getExpiryBadgeForProduct(productName) {
+  const lots = (Array.isArray(inventoryLots) ? inventoryLots : [])
+    .filter(l => String(l.name || '').trim() === productName && Number(l.qty_remaining) > 0 && l.expiry_date)
+    .sort((a, b) => String(a.expiry_date).localeCompare(String(b.expiry_date)));
+  if (!lots.length) return '';
+  const nearest = lots[0];
+  const days = getDaysUntilExpiry(nearest.expiry_date);
+  if (days === null) return '';
+  if (days < 0) {
+    return `<span class="ml-1.5 inline-block px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-semibold">หมดอายุแล้ว (${Math.abs(days)} วัน)</span>`;
+  }
+  if (days === 0) {
+    return `<span class="ml-1.5 inline-block px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-semibold">หมดอายุวันนี้!</span>`;
+  }
+  if (days <= 7) {
+    return `<span class="ml-1.5 inline-block px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-semibold">อีก ${days} วันหมดอายุ</span>`;
+  }
+  return '';
+}
+
+/**
+ * แสดงกล่องแจ้งเตือนสินค้าหมดอายุ / ใกล้หมดอายุ (ภายใน 7 วัน) ด้านบนหน้าคลังสินค้า
+ * สร้างกล่องอัตโนมัติใน DOM เพื่อไม่ต้องแก้ไฟล์ HTML เดิม
+ */
+function renderExpiryAlerts() {
+  const invSection = document.getElementById('tab-inventory');
+  if (!invSection) return;
+
+  let container = document.getElementById('inv-expiry-alert-box');
+  if (!container) {
+    container = document.createElement('div');
+    container.id = 'inv-expiry-alert-box';
+    container.className = 'hidden';
+    // แทรกไว้หลังแถว KPI ของหน้าคลังสินค้า
+    const firstChild = invSection.firstElementChild;
+    if (firstChild && firstChild.nextSibling) {
+      invSection.insertBefore(container, firstChild.nextSibling);
+    } else {
+      invSection.appendChild(container);
+    }
+  }
+
+  const warningLots = (Array.isArray(inventoryLots) ? inventoryLots : [])
+    .filter(l => Number(l.qty_remaining) > 0 && l.expiry_date)
+    .map(l => ({ ...l, daysLeft: getDaysUntilExpiry(l.expiry_date) }))
+    .filter(l => l.daysLeft !== null && l.daysLeft <= 7)
+    .sort((a, b) => a.daysLeft - b.daysLeft);
+
+  if (!warningLots.length) {
+    container.classList.add('hidden');
+    container.innerHTML = '';
+    return;
+  }
+
+  const expiredCount = warningLots.filter(l => l.daysLeft < 0).length;
+  const soonCount = warningLots.length - expiredCount;
+
+  container.className = 'glass-card rounded-2xl p-5 border-l-4 border-rose-500 bg-rose-50/70 space-y-3';
+  container.innerHTML = `
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span class="text-xl">⚠️</span>
+        <h3 class="font-heading font-bold text-base text-rose-800">แจ้งเตือนสินค้าใกล้หมดอายุ / หมดอายุแล้ว</h3>
+      </div>
+      <div class="flex gap-2 text-xs font-semibold">
+        ${expiredCount > 0 ? `<span class="px-2.5 py-1 rounded-full bg-rose-600 text-white">หมดอายุแล้ว ${expiredCount} ล็อต</span>` : ''}
+        ${soonCount > 0 ? `<span class="px-2.5 py-1 rounded-full bg-amber-500 text-white">ใกล้หมดอายุ ${soonCount} ล็อต</span>` : ''}
+      </div>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+      ${warningLots.map(l => {
+        const isExpired = l.daysLeft < 0;
+        const statusText = isExpired
+          ? `หมดอายุแล้ว ${Math.abs(l.daysLeft)} วัน`
+          : l.daysLeft === 0
+            ? 'หมดอายุวันนี้!'
+            : `อีก ${l.daysLeft} วันหมดอายุ`;
+        return `
+          <div class="p-3 rounded-xl border ${isExpired ? 'bg-rose-100/80 border-rose-300' : 'bg-amber-50 border-amber-300'} flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="font-semibold text-sm text-slate-800 truncate">${l.name}</div>
+              <div class="text-xs text-slate-600">เหลือ ${l.qty_remaining} ชิ้น • หมดอายุ ${String(l.expiry_date).slice(0, 10)}</div>
+            </div>
+            <span class="shrink-0 px-2 py-1 rounded-lg text-[11px] font-bold ${isExpired ? 'bg-rose-600 text-white' : 'bg-amber-500 text-white'}">${statusText}</span>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `;
 }

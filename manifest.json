@@ -1,0 +1,25 @@
+{
+  "name": "ระบบจัดการเงินสหกรณ์ชั้น 8",
+  "short_name": "สหกรณ์ชั้น 8",
+  "description": "ระบบ POS, คลังสินค้า, หุ้น และบัญชีการเงินสหกรณ์ชั้น 8",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#064e3b",
+  "theme_color": "#065f46",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/2830/2830284.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/2830/2830284.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

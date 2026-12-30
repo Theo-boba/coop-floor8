@@ -1,5 +1,5 @@
 const DEFAULT_SHEETS_URL = 'https://coop8-api.p02365.workers.dev';
-const PROMPTPAY_ID = '0943974252'; // เปลี่ยนเป็นเบอร์พร้อมเพย์จริงของสหกรณ์ได้ที่นี่
+const PROMPTPAY_ID = '0812345678'; // เปลี่ยนเป็นเบอร์พร้อมเพย์จริงของสหกรณ์ได้ที่นี่
 
 /**
  * สร้างเสียง "ติ๊ด" สั้นๆ หลังสแกนบาร์โค้ดสำเร็จ (ไม่ต้องใช้ไฟล์ MP3)
@@ -85,6 +85,8 @@ let editingTxIndex = null;
 let editingShareIndex = null;
 let editingInvIndex = null;
 let posCart = [];
+let posHeldBills = JSON.parse(localStorage.getItem('coop_pos_held_bills') || '[]');
+let posStartingCash = Number(localStorage.getItem('coop_pos_starting_cash_' + todayStr()) || 0);
 let posQrCode = null;
 let isPosScannerRunning = false;
 let posLastCode = '';
@@ -1740,10 +1742,81 @@ function renderPosDailySummary() {
   const tEl = document.getElementById('pos-daily-total');
   const cEl = document.getElementById('pos-daily-cash');
   const trEl = document.getElementById('pos-daily-transfer');
+  const startEl = document.getElementById('pos-starting-cash');
+  const drawerEl = document.getElementById('pos-daily-drawer-total');
+
+  posStartingCash = Number(localStorage.getItem('coop_pos_starting_cash_' + today) || 0);
+  if (startEl && document.activeElement !== startEl) {
+    startEl.value = posStartingCash > 0 ? posStartingCash : '';
+  }
+
   if (bEl) bEl.textContent = `${bills} บิล`;
   if (tEl) tEl.textContent = fmtMoney(total);
   if (cEl) cEl.textContent = fmtMoney(cashTotal);
   if (trEl) trEl.textContent = fmtMoney(transferTotal);
+  if (drawerEl) drawerEl.textContent = fmtMoney(cashTotal + posStartingCash);
+}
+
+/**
+ * บันทึกเงินทอนตั้งต้นตอนเช้าแยกตามวัน และอัปเดตยอดเงินสดสุทธิในลิ้นชักทันที
+ */
+function savePosStartingCash(val) {
+  const amt = Math.max(0, Number(val) || 0);
+  posStartingCash = amt;
+  localStorage.setItem('coop_pos_starting_cash_' + todayStr(), String(amt));
+  renderPosDailySummary();
+}
+
+/**
+ * พักบิลปัจจุบันไว้ชั่วคราว (Hold Bill) เพื่อให้คิดเงินลูกค้าคิวถัดไปได้ทันที
+ */
+function holdPosBill() {
+  if (posCart.length === 0) {
+    showToast('ยังไม่มีสินค้าในตะกร้าให้พักบิล', true);
+    return;
+  }
+  posHeldBills.push({
+    savedAt: new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
+    items: JSON.parse(JSON.stringify(posCart))
+  });
+  localStorage.setItem('coop_pos_held_bills', JSON.stringify(posHeldBills));
+  clearPosCart();
+  updatePosResumeBtn();
+  showToast(`พักบิลเรียบร้อยแล้ว (มีบิลที่พักไว้ ${posHeldBills.length} บิล)`);
+}
+
+/**
+ * เรียกบิลที่พักไว้ล่าสุดกลับมาใส่ตะกร้า (หากตะกร้าปัจจุบันมีของ จะสลับเอาของปัจจุบันไปพักแทน)
+ */
+function resumePosBill() {
+  if (posHeldBills.length === 0) {
+    showToast('ไม่มีบิลที่พักไว้', true);
+    return;
+  }
+  const currentItems = posCart.length > 0 ? JSON.parse(JSON.stringify(posCart)) : null;
+  const restored = posHeldBills.pop();
+  if (currentItems) {
+    posHeldBills.push({
+      savedAt: new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }),
+      items: currentItems
+    });
+  }
+  posCart = restored.items || [];
+  localStorage.setItem('coop_pos_held_bills', JSON.stringify(posHeldBills));
+  renderPosCart();
+  updatePosResumeBtn();
+  showToast(`เรียกบิลเวลา ${restored.savedAt} กลับมาแล้ว`);
+}
+
+function updatePosResumeBtn() {
+  const btn = document.getElementById('pos-resume-btn');
+  if (!btn) return;
+  if (posHeldBills.length > 0) {
+    btn.textContent = `▶️ เรียกบิล (${posHeldBills.length})`;
+    btn.classList.remove('hidden');
+  } else {
+    btn.classList.add('hidden');
+  }
 }
 
 function getLatestInventoryMap() {
@@ -1895,6 +1968,7 @@ function renderPosCart() {
   document.getElementById('pos-cart-count').textContent = `${totalQty} ชิ้น`;
   document.getElementById('pos-cart-total').textContent = fmtMoney(totalPrice);
   updatePosChange();
+  updatePosResumeBtn();
   broadcastCustomerDisplay();
 }
 

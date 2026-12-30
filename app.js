@@ -73,6 +73,7 @@ let inventory = JSON.parse(localStorage.getItem('coop_inventory') || '[]');
 let inventoryLots = JSON.parse(localStorage.getItem('coop_inventory_lots') || '[]');
 let auditLogs = JSON.parse(localStorage.getItem('coop_audit_logs') || '[]');
 let users = JSON.parse(localStorage.getItem('coop_users') || '[]');
+let coopSettings = JSON.parse(localStorage.getItem('coop_settings') || '{"dividend_pct":"60","total_coop_shares":"0"}');
 
 let marketingChart = null;
 let categoryChart = null;
@@ -390,13 +391,14 @@ async function sendToSheet(params) {
 async function syncFromSheets(notify = false) {
   if (!sheetsUrl) return;
   try {
-    const [txRes, shareRes, invRes, userRes, lotRes, auditRes] = await Promise.all([
+    const [txRes, shareRes, invRes, userRes, lotRes, auditRes, settingsRes] = await Promise.all([
       fetch(`${sheetsUrl}?sheet=transactions`),
       fetch(`${sheetsUrl}?sheet=shares`),
       fetch(`${sheetsUrl}?sheet=inventory`),
       fetch(`${sheetsUrl}?sheet=users`),
       fetch(`${sheetsUrl}?sheet=inventory_lots`),
-      fetch(`${sheetsUrl}?sheet=audit_logs`)
+      fetch(`${sheetsUrl}?sheet=audit_logs`),
+      fetch(`${sheetsUrl}?sheet=settings`)
     ]);
     const txData = await txRes.json();
     const shareData = await shareRes.json();
@@ -404,6 +406,7 @@ async function syncFromSheets(notify = false) {
     const userData = await userRes.json();
     const lotData = await lotRes.json().catch(() => []);
     const auditData = await auditRes.json().catch(() => []);
+    const settingsData = await settingsRes.json().catch(() => ({}));
 
     if (Array.isArray(txData)) {
       transactions = txData;
@@ -428,6 +431,13 @@ async function syncFromSheets(notify = false) {
     if (Array.isArray(auditData)) {
       auditLogs = auditData;
       localStorage.setItem('coop_audit_logs', JSON.stringify(auditLogs));
+    }
+    if (settingsData && typeof settingsData === 'object') {
+      coopSettings = {
+        dividend_pct: settingsData.dividend_pct ?? coopSettings.dividend_pct ?? '60',
+        total_coop_shares: settingsData.total_coop_shares ?? coopSettings.total_coop_shares ?? '0'
+      };
+      localStorage.setItem('coop_settings', JSON.stringify(coopSettings));
     }
     renderAll();
     if (notify) showToast('ซิงค์ข้อมูลจาก Google Sheets สำเร็จ');
@@ -529,6 +539,22 @@ function enterApp() {
   const navAudit = document.getElementById('nav-audit');
   if (navAudit) navAudit.classList.toggle('hidden', !isAdmin);
   document.getElementById('nav-sheets').classList.toggle('hidden', !isAdmin);
+
+  // ล็อก/ปลดล็อกช่อง % ปันผล และส่วนตั้งค่าหุ้นทั้งหมดตามสิทธิ์ Admin
+  const adminSharesCard = document.getElementById('admin-total-shares-card');
+  if (adminSharesCard) adminSharesCard.classList.toggle('hidden', !isAdmin);
+  const divPctEl = document.getElementById('dividend-pct');
+  if (divPctEl) {
+    divPctEl.disabled = !isAdmin;
+    divPctEl.readOnly = !isAdmin;
+    divPctEl.className = isAdmin
+      ? 'w-20 px-3 py-1.5 rounded-xl border border-amber-300 bg-amber-50/50 text-center font-heading font-bold text-sm outline-none focus:ring-2 focus:ring-amber-500'
+      : 'w-20 px-3 py-1.5 rounded-xl border border-slate-300 bg-slate-100 text-slate-600 text-center font-heading font-bold text-sm outline-none cursor-not-allowed';
+  }
+  const divSaveBtn = document.getElementById('dividend-save-btn');
+  if (divSaveBtn) divSaveBtn.classList.toggle('hidden', !isAdmin);
+  const divLockHint = document.getElementById('dividend-lock-hint');
+  if (divLockHint) divLockHint.classList.toggle('hidden', isAdmin);
 
   const sharePriceEl = document.getElementById('share-price');
   if (sharePriceEl) {
@@ -644,24 +670,27 @@ async function deleteTx(index) {
   const target = transactions[index];
   if (!target) return;
 
-  // ตรวจสอบว่ารายการนี้ผูกกับคลังสินค้าหรือไม่
+  // ตรวจสอบว่ารายการนี้ผูกกับคลังสินค้าหรือหุ้นหรือไม่
   const txNote = String(target.note || '');
   const txCat = String(target.category || '').trim();
   const txDate = String(target.date || '');
+  const txMember = String(target.member || '').trim();
+  const txAmount = Number(target.amount) || 0;
   const invMatch = txNote.match(/คลังสินค้า:\s*(.+?)\s+x(\d+)/);
   const isLinkedInv = target.type === 'expense' && txCat === 'ซื้อสินค้าเข้าร้าน' && Boolean(invMatch);
   const isLinkedPos = target.type === 'income' && txNote.includes('POS:');
+  const isLinkedShare = target.type === 'income' && txCat === 'ค่าหุ้น';
 
   const okConfirm = await confirmActionModal(
     'ยืนยันลบประวัติรายการ',
-    `ต้องการลบ "${txCat || 'รายการ'}" ยอด ${fmtMoney(target.amount)}${(isLinkedInv || isLinkedPos) ? ' และรายการที่ผูกกันในคลังสินค้า' : ''} ใช่หรือไม่?`
+    `ต้องการลบ "${txCat || 'รายการ'}" ยอด ${fmtMoney(target.amount)}${(isLinkedInv || isLinkedPos || isLinkedShare) ? ' และรายการที่ผูกกันในหน้าประวัติอื่น' : ''} ใช่หรือไม่?`
   );
   if (!okConfirm) return;
 
   transactions.splice(index, 1);
   localStorage.setItem('coop_tx', JSON.stringify(transactions));
 
-  // ตามไปลบรายการใน inventory ที่ตรงกัน
+  // 1) ตามไปลบรายการใน inventory ที่ตรงกัน
   const invToDelete = [];
   if (isLinkedInv) {
     const matchName = invMatch[1].trim();
@@ -705,11 +734,28 @@ async function deleteTx(index) {
     });
   }
 
-  // ลบออกจาก array inventory หน้าบ้าน (เรียงจาก index มากไปน้อยเพื่อไม่ให้ index เลื่อน)
   invToDelete.sort((a, b) => b.idx - a.idx);
   invToDelete.forEach(d => inventory.splice(d.idx, 1));
   if (invToDelete.length > 0) {
     localStorage.setItem('coop_inventory', JSON.stringify(inventory));
+  }
+
+  // 2) ตามไปลบรายการใน shares ที่ตรงกัน
+  let shareToDelete = null;
+  if (isLinkedShare) {
+    for (let i = shares.length - 1; i >= 0; i--) {
+      const s = shares[i];
+      if (
+        String(s.member || '').trim() === txMember &&
+        (Number(s.totalValue) || 0) === txAmount &&
+        (!txDate || !s.date || s.date === txDate)
+      ) {
+        shareToDelete = { idx: i, id: s.id ?? '' };
+        shares.splice(i, 1);
+        localStorage.setItem('coop_shares', JSON.stringify(shares));
+        break;
+      }
+    }
   }
 
   renderAll();
@@ -719,9 +765,14 @@ async function deleteTx(index) {
     const res = await sendToSheet({ action: 'inv_delete', id: d.id, rowIndex: d.idx });
     if (!res) okInv = false;
   }
-  if (okTx && okInv) {
-    showToast(invToDelete.length > 0
-      ? `ลบรายการและข้อมูลคลังสินค้าที่เกี่ยวข้อง (${invToDelete.length} รายการ) เรียบร้อยแล้ว`
+  let okShare = true;
+  if (shareToDelete) {
+    okShare = await sendToSheet({ action: 'share_delete', id: shareToDelete.id, rowIndex: shareToDelete.idx });
+  }
+  if (okTx && okInv && okShare) {
+    const totalLinked = invToDelete.length + (shareToDelete ? 1 : 0);
+    showToast(totalLinked > 0
+      ? `ลบรายการและข้อมูลที่ผูกกันในหน้าประวัติอื่น (${totalLinked} รายการ) เรียบร้อยแล้ว`
       : 'ลบรายการออกจากระบบแล้ว');
     await syncFromSheets(false);
   }
@@ -970,12 +1021,35 @@ function renderShares() {
     byMember[m] = (byMember[m] || 0) + (Number(r.shares) || 0);
   });
   const members = Object.keys(byMember);
+  const totalCoopShares = Number(coopSettings.total_coop_shares) || 0;
+  const remainingShares = totalCoopShares > 0 ? Math.max(0, totalCoopShares - totalQty) : null;
+
   const qEl = document.getElementById('share-kpi-qty');
+  const remEl = document.getElementById('share-kpi-remaining');
+  const totLblEl = document.getElementById('share-kpi-total-label');
   const vEl = document.getElementById('share-kpi-value');
   const mEl = document.getElementById('share-kpi-members');
   if (qEl) qEl.textContent = `${totalQty.toLocaleString()} หุ้น`;
+  if (remEl) {
+    remEl.textContent = remainingShares !== null ? `${remainingShares.toLocaleString()} หุ้น` : 'ยังไม่กำหนด';
+  }
+  if (totLblEl) {
+    totLblEl.textContent = totalCoopShares > 0
+      ? `จากหุ้นทั้งหมด ${totalCoopShares.toLocaleString()} หุ้น`
+      : 'ให้ Admin กำหนดจำนวนหุ้นทั้งหมด';
+  }
   if (vEl) vEl.textContent = fmtMoney(totalVal);
   if (mEl) mEl.textContent = `${members.length} คน`;
+
+  const totalInputEl = document.getElementById('coop-total-shares-input');
+  if (totalInputEl && document.activeElement !== totalInputEl) {
+    totalInputEl.value = totalCoopShares > 0 ? String(totalCoopShares) : '';
+  }
+
+  const divPctEl = document.getElementById('dividend-pct');
+  if (divPctEl && document.activeElement !== divPctEl) {
+    divPctEl.value = String(coopSettings.dividend_pct ?? '60');
+  }
 
   const sCtx = document.getElementById('shareChart');
   if (sCtx && typeof Chart !== 'undefined') {
@@ -1021,7 +1095,10 @@ function renderShares() {
 function renderDividendCalc() {
   const tbody = document.getElementById('dividend-tbody');
   if (!tbody) return;
-  const pct = Math.min(100, Math.max(0, Number(document.getElementById('dividend-pct')?.value) || 0));
+  const pctInput = document.getElementById('dividend-pct');
+  const pct = canEditDelete()
+    ? Math.min(100, Math.max(0, Number(pctInput?.value) || 0))
+    : Math.min(100, Math.max(0, Number(coopSettings.dividend_pct) || 60));
   const totalInc = transactions.filter(t => t.type === 'income').reduce((s, t) => s + (Number(t.amount) || 0), 0);
   const totalExp = transactions.filter(t => t.type === 'expense').reduce((s, t) => s + (Number(t.amount) || 0), 0);
   const netProfit = Math.max(0, totalInc - totalExp);
@@ -1055,6 +1132,34 @@ function renderDividendCalc() {
       </tr>`;
     }).join('')
     : '<tr><td colspan="4" class="p-4 text-center text-slate-400">ยังไม่มีข้อมูลผู้ถือหุ้น</td></tr>';
+}
+
+/**
+ * บันทึกการตั้งค่า % ปันผล และจำนวนหุ้นทั้งหมดของสหกรณ์ (เฉพาะ Admin)
+ */
+async function saveCoopSettings() {
+  if (!canEditDelete()) {
+    showToast('เฉพาะ Admin เท่านั้นที่แก้ไขการตั้งค่านี้ได้', true);
+    return;
+  }
+  const dividendPct = Math.min(100, Math.max(0, Number(document.getElementById('dividend-pct')?.value) || 0));
+  const totalCoopShares = Math.max(0, Number(document.getElementById('coop-total-shares-input')?.value) || 0);
+
+  coopSettings = {
+    dividend_pct: String(dividendPct),
+    total_coop_shares: String(totalCoopShares)
+  };
+  localStorage.setItem('coop_settings', JSON.stringify(coopSettings));
+  renderShares();
+
+  const ok = await sendToSheet({
+    action: 'settings_update',
+    dividend_pct: String(dividendPct),
+    total_coop_shares: String(totalCoopShares)
+  });
+  if (ok) {
+    showToast('บันทึก % ปันผล และจำนวนหุ้นทั้งหมดเรียบร้อยแล้ว');
+  }
 }
 
 /**
@@ -1127,57 +1232,45 @@ async function deleteShare(index) {
   if (!canEditDelete()) return;
   const r = shares[index];
   if (!r) return;
-  const ok = await confirmActionModal('ยืนยันลบหุ้น', `ต้องการลบรายการหุ้นของ "${r.member}" จำนวน ${r.shares} หุ้น ใช่หรือไม่?`);
+  const ok = await confirmActionModal(
+    'ยืนยันลบหุ้น',
+    `ต้องการลบรายการหุ้นของ "${r.member}" จำนวน ${r.shares} หุ้น และรายรับที่ผูกกันในประวัติรายการ ใช่หรือไม่?`
+  );
   if (!ok) return;
+
   shares.splice(index, 1);
   localStorage.setItem('coop_shares', JSON.stringify(shares));
+
+  // ตามไปลบรายรับหมวด "ค่าหุ้น" ใน transactions หน้าบ้าน
+  const rDate = String(r.date || '');
+  const rMember = String(r.member || '').trim();
+  const rTotal = Number(r.totalValue) || ((Number(r.shares) || 0) * (Number(r.pricePerShare) || 0));
+  let txToDelete = null;
+  for (let i = transactions.length - 1; i >= 0; i--) {
+    const t = transactions[i];
+    if (
+      String(t.member || '').trim() === rMember &&
+      t.type === 'income' &&
+      String(t.category || '').trim() === 'ค่าหุ้น' &&
+      (Number(t.amount) || 0) === rTotal &&
+      (!rDate || !t.date || t.date === rDate)
+    ) {
+      txToDelete = { idx: i, id: t.id ?? '' };
+      transactions.splice(i, 1);
+      localStorage.setItem('coop_tx', JSON.stringify(transactions));
+      break;
+    }
+  }
+
   renderAll();
   const res = await sendToSheet({ action: 'share_delete', id: r.id ?? '', rowIndex: index });
-  if (res) { showToast('ลบรายการหุ้นแล้ว'); await syncFromSheets(false); }
-}
-
-function cancelEditShare() {
-  editingShareIndex = null;
-  const form = document.getElementById('share-form');
-  if (form) form.reset();
-  if (document.getElementById('share-date')) document.getElementById('share-date').value = todayStr();
-  if (document.getElementById('share-member')) document.getElementById('share-member').value = currentUser ? currentUser.username : '';
-  const cancelBtn = document.getElementById('share-cancel-edit-btn');
-  if (cancelBtn) cancelBtn.classList.add('hidden');
-  calcShareTotal();
-}
-
-function closeShareConfirmModal() {
-  const modal = document.getElementById('share-confirm-modal');
-  if (modal) modal.classList.add('hidden');
-}
-
-function confirmShareSubmit() {
-  closeShareConfirmModal();
-  const form = document.getElementById('share-form');
-  if (form) form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
-}
-
-// ==================== INVENTORY & COST CALC ====================
-function calcInvUnitCost() {
-  const totalCost = Number(document.getElementById('inv-total-cost')?.value) || 0;
-  const qty = Number(document.getElementById('inv-qty')?.value) || 0;
-  const costEl = document.getElementById('inv-cost');
-  if (costEl && totalCost > 0 && qty > 0) {
-    costEl.value = (totalCost / qty).toFixed(2);
+  let okTx = true;
+  if (txToDelete) {
+    okTx = await sendToSheet({ action: 'tx_delete', id: txToDelete.id, rowIndex: txToDelete.idx });
   }
-  calcInvProfit();
-}
-
-function calcInvProfit() {
-  const cost = Number(document.getElementById('inv-cost')?.value) || 0;
-  const price = Number(document.getElementById('inv-price')?.value) || 0;
-  const profit = price - cost;
-  const pct = cost > 0 ? ((profit / cost) * 100) : 0;
-  const el = document.getElementById('inv-profit-preview');
-  if (el) {
-    el.textContent = `${fmtMoney(profit)} (${pct.toFixed(1)}%)`;
-    el.className = `text-base font-heading font-bold ${profit >= 0 ? 'text-emerald-700' : 'text-rose-600'}`;
+  if (res && okTx) {
+    showToast(txToDelete ? 'ลบรายการหุ้นและรายรับที่ผูกกันแล้ว' : 'ลบรายการหุ้นแล้ว');
+    await syncFromSheets(false);
   }
 }
 
@@ -1324,109 +1417,48 @@ async function deleteInv(index) {
   if (!canEditDelete()) return;
   const it = inventory[index];
   if (!it) return;
-  const ok = await confirmActionModal('ยืนยันลบรายการคลังสินค้า', `ต้องการลบ "${it.name}" (${it.qty}) ใช่หรือไม่?`);
+  const ok = await confirmActionModal(
+    'ยืนยันลบรายการคลังสินค้า',
+    `ต้องการลบ "${it.name}" (${it.qty}) และรายการที่ผูกกันในประวัติหลัก ใช่หรือไม่?`
+  );
   if (!ok) return;
+
   inventory.splice(index, 1);
   localStorage.setItem('coop_inventory', JSON.stringify(inventory));
-  renderAll();
-  const res = await sendToSheet({ action: 'inv_delete', id: it.id ?? '', rowIndex: index });
-  if (res) { showToast('ลบรายการคลังสินค้าแล้ว'); await syncFromSheets(false); }
-}
 
-function renderInventory() {
-  const latest = {};
-  inventory.forEach(it => {
-    const name = String(it.name || '').trim();
-    if (!name) return;
-    latest[name] = {
-      name,
-      qtyleft: Number(it.qtyleft) || 0,
-      cost: Number(it.cost) || 0,
-      price: Number(it.price) || 0,
-      barcode: it.barcode || '',
-      product_type: it.product_type || 'อาหาร/ขนม'
-    };
-  });
-  const items = Object.values(latest);
-  const lowCount = items.filter(x => x.qtyleft <= 5).length;
-  const totalCost = items.reduce((s, x) => s + (Math.max(0, x.qtyleft) * x.cost), 0);
-  const totalProfit = items.reduce((s, x) => s + (Math.max(0, x.qtyleft) * (x.price - x.cost)), 0);
-
-  if (document.getElementById('inv-kpi-sku')) document.getElementById('inv-kpi-sku').textContent = items.length;
-  if (document.getElementById('inv-kpi-low')) document.getElementById('inv-kpi-low').textContent = lowCount;
-  if (document.getElementById('inv-kpi-cost')) document.getElementById('inv-kpi-cost').textContent = fmtMoney(totalCost);
-  if (document.getElementById('inv-kpi-profit')) document.getElementById('inv-kpi-profit').textContent = fmtMoney(totalProfit);
-
-  const datalist = document.getElementById('inv-name-list');
-  if (datalist) datalist.innerHTML = items.map(x => `<option value="${x.name}"></option>`).join('');
-
-  // แจ้งเตือนล็อตใกล้หมดอายุ (ภายใน 14 วัน)
-  const alertCard = document.getElementById('inv-expiry-alert-card');
-  const alertList = document.getElementById('inv-expiry-alert-list');
-  const alertCount = document.getElementById('inv-expiry-alert-count');
-  if (alertCard && alertList) {
-    const nowMs = Date.now();
-    const soon = inventoryLots.filter(l => {
-      if ((Number(l.qty_remaining) || 0) <= 0 || !l.expiry_date) return false;
-      const days = (new Date(l.expiry_date + 'T00:00:00') - nowMs) / (1000 * 60 * 60 * 24);
-      return days <= 14;
-    });
-    if (soon.length > 0) {
-      alertCard.classList.remove('hidden');
-      if (alertCount) alertCount.textContent = `${soon.length} ล็อต`;
-      alertList.innerHTML = soon.map(l => {
-        const days = Math.ceil((new Date(l.expiry_date + 'T00:00:00') - nowMs) / (1000 * 60 * 60 * 24));
-        const badge = days < 0 ? 'หมดอายุแล้ว!' : `อีก ${days} วัน`;
-        return `<div class="p-2 rounded-xl bg-white border border-rose-200 flex justify-between items-center"><div><div class="font-semibold text-slate-800">${l.name}</div><div class="text-[10px] text-slate-500">หมดอายุ ${l.expiry_date} • เหลือ ${l.qty_remaining}</div></div><span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-semibold text-[10px]">${badge}</span></div>`;
-      }).join('');
-    } else {
-      alertCard.classList.add('hidden');
+  // ตามไปลบรายจ่ายหมวด "ซื้อสินค้าเข้าร้าน" ใน transactions หน้าบ้าน
+  let txToDelete = null;
+  const itCat = String(it.category || '');
+  const itName = String(it.name || '').trim();
+  const itQty = Math.abs(Number(it.qty) || 0);
+  const itDate = String(it.timestamp || '').slice(0, 10);
+  if (itCat.includes('สินค้าเข้า') && itName && itQty > 0) {
+    const matchTag = `คลังสินค้า: ${itName} x${itQty}`;
+    for (let i = transactions.length - 1; i >= 0; i--) {
+      const t = transactions[i];
+      if (
+        t.type === 'expense' &&
+        String(t.category || '').trim() === 'ซื้อสินค้าเข้าร้าน' &&
+        String(t.note || '').includes(matchTag) &&
+        (!itDate || !t.date || t.date === itDate)
+      ) {
+        txToDelete = { idx: i, id: t.id ?? '' };
+        transactions.splice(i, 1);
+        localStorage.setItem('coop_tx', JSON.stringify(transactions));
+        break;
+      }
     }
   }
 
-  const sumBody = document.getElementById('inv-summary-tbody');
-  if (sumBody) {
-    const q = (document.getElementById('inv-search')?.value || '').trim().toLowerCase();
-    const shown = items.filter(x => !q || x.name.toLowerCase().includes(q));
-    sumBody.innerHTML = shown.length
-      ? shown.map(x => {
-        const lots = inventoryLots.filter(l => l.name === x.name && (Number(l.qty_remaining) || 0) > 0);
-        const lotText = lots.length ? `<div class="text-[10px] text-amber-700 mt-0.5">หมดอายุเร็วสุด: ${lots[0].expiry_date} (${lots[0].qty_remaining})</div>` : '';
-        return `<tr class="hover:bg-slate-50">
-          <td class="p-3 font-medium text-slate-800">${x.name}${x.barcode ? `<div class="text-[10px] text-slate-400">${x.barcode}</div>` : ''}</td>
-          <td class="p-3 text-right font-bold ${x.qtyleft <= 5 ? 'text-rose-600' : 'text-emerald-700'}">${x.qtyleft}</td>
-          <td class="p-3 text-right">${fmtMoney(x.cost)}</td>
-          <td class="p-3 text-right">${fmtMoney(x.price)}</td>
-          <td class="p-3 text-right">${fmtMoney(Math.max(0, x.qtyleft) * x.cost)}</td>
-          <td class="p-3 text-center"><span class="px-2 py-0.5 rounded-full text-xs ${x.qtyleft <= 0 ? 'bg-rose-100 text-rose-700' : x.qtyleft <= 5 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-700'}">${x.qtyleft <= 0 ? 'หมด' : x.qtyleft <= 5 ? 'ใกล้หมด' : 'ปกติ'}</span>${lotText}</td>
-          <td class="p-3 text-center"><button type="button" onclick="openBarcodePrintModal('${x.name.replace(/'/g, "\\'")}', ${x.price}, '${x.barcode}')" class="px-2 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs">🏷️ พิมพ์</button></td>
-        </tr>`;
-      }).join('')
-      : '<tr><td colspan="7" class="p-6 text-center text-slate-400">ยังไม่มีสินค้าในคลัง</td></tr>';
+  renderAll();
+  const res = await sendToSheet({ action: 'inv_delete', id: it.id ?? '', rowIndex: index });
+  let okTx = true;
+  if (txToDelete) {
+    okTx = await sendToSheet({ action: 'tx_delete', id: txToDelete.id, rowIndex: txToDelete.idx });
   }
-
-  const histBody = document.getElementById('inv-history-tbody');
-  if (histBody) {
-    const q = (document.getElementById('inv-history-search')?.value || '').trim().toLowerCase();
-    const isAdmin = canEditDelete();
-    const rows = inventory.map((it, i) => ({ it, i })).filter(({ it }) => {
-      if (!q) return true;
-      return `${it.timestamp || ''} ${it.name || ''} ${it.category || ''} ${it.note || ''}`.toLowerCase().includes(q);
-    }).reverse();
-    histBody.innerHTML = rows.length
-      ? rows.map(({ it, i }) => `
-        <tr class="hover:bg-slate-50">
-          <td class="p-3 whitespace-nowrap text-xs text-slate-500">${it.timestamp || ''}</td>
-          <td class="p-3 font-medium">${it.name || ''}</td>
-          <td class="p-3">${it.category || ''}</td>
-          <td class="p-3 text-right font-semibold ${(Number(it.qty) || 0) >= 0 ? 'text-emerald-700' : 'text-rose-600'}">${(Number(it.qty) || 0) >= 0 ? '+' : ''}${it.qty}</td>
-          <td class="p-3 text-right font-bold">${it.qtyleft}</td>
-          <td class="p-3 text-slate-500">${it.note || '-'}</td>
-          <td class="p-3 text-center whitespace-nowrap">
-            ${isAdmin ? `<button onclick="editInv(${i})" class="px-2 py-1 text-xs rounded-lg bg-amber-100 text-amber-800 hover:bg-amber-200 mr-1">แก้ไข</button><button onclick="deleteInv(${i})" class="px-2 py-1 text-xs rounded-lg bg-rose-100 text-rose-700 hover:bg-rose-200">ลบ</button>` : '-'}
-          </td>
-        </tr>`).join('')
-      : '<tr><td colspan="7" class="p-6 text-center text-slate-400">ยังไม่มีประวัติคลังสินค้า</td></tr>';
+  if (res && okTx) {
+    showToast(txToDelete ? 'ลบรายการคลังสินค้าและรายจ่ายที่ผูกกันแล้ว' : 'ลบรายการคลังสินค้าแล้ว');
+    await syncFromSheets(false);
   }
 }
 

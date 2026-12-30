@@ -1742,6 +1742,90 @@ function printBarcodeLabels() {
   win.document.close();
 }
 
+// ==================== SMART RESTOCK LIST (ใบสั่งซื้อของเข้าอัตโนมัติ) ====================
+let restockItems = [];
+
+function openRestockModal() {
+  const modal = document.getElementById('restock-modal');
+  if (!modal) return;
+  const lowProducts = getLatestInventoryProducts().filter(p => p.qtyleft <= 5);
+  restockItems = lowProducts.map(p => ({
+    name: p.name,
+    qtyleft: p.qtyleft,
+    cost: Number(p.cost) || 0,
+    buyQty: Math.max(1, 12 - Math.max(0, p.qtyleft)) // แนะนำให้ซื้อเติมจนครบ 12 ชิ้น
+  }));
+  renderRestockList();
+  modal.classList.remove('hidden');
+}
+
+function closeRestockModal() {
+  const modal = document.getElementById('restock-modal');
+  if (modal) modal.classList.add('hidden');
+}
+
+function renderRestockList() {
+  const tbody = document.getElementById('restock-tbody');
+  const badge = document.getElementById('restock-count-badge');
+  if (badge) badge.textContent = `${restockItems.length} รายการ`;
+  if (!tbody) return;
+  if (!restockItems.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="p-6 text-center text-emerald-700 font-medium">🎉 สินค้าทุกอย่างมีเพียงพอแล้ว (ไม่มีรายการคงเหลือ ≤ 5 ชิ้น)</td></tr>';
+    updateRestockTotal();
+    return;
+  }
+  tbody.innerHTML = restockItems.map((it, idx) => `
+    <tr class="hover:bg-slate-50">
+      <td class="p-3 font-medium text-slate-800">${it.name}</td>
+      <td class="p-3 text-right font-bold ${it.qtyleft <= 0 ? 'text-rose-600' : 'text-amber-600'}">${it.qtyleft}</td>
+      <td class="p-3 text-right text-slate-600">${fmtMoney(it.cost)}</td>
+      <td class="p-3 text-center">
+        <input type="number" min="0" value="${it.buyQty}" oninput="onRestockQtyChange(${idx}, this.value)" class="w-20 px-2 py-1 rounded-lg border border-slate-300 text-center font-semibold text-sm outline-none focus:ring-2 focus:ring-amber-500" />
+      </td>
+      <td class="p-3 text-right font-semibold text-emerald-700" id="restock-row-total-${idx}">${fmtMoney(it.buyQty * it.cost)}</td>
+    </tr>
+  `).join('');
+  updateRestockTotal();
+}
+
+function onRestockQtyChange(idx, val) {
+  if (!restockItems[idx]) return;
+  restockItems[idx].buyQty = Math.max(0, Number(val) || 0);
+  const cell = document.getElementById(`restock-row-total-${idx}`);
+  if (cell) cell.textContent = fmtMoney(restockItems[idx].buyQty * restockItems[idx].cost);
+  updateRestockTotal();
+}
+
+function updateRestockTotal() {
+  const total = restockItems.reduce((s, it) => s + (it.buyQty * it.cost), 0);
+  const el = document.getElementById('restock-total-budget');
+  if (el) el.textContent = fmtMoney(total);
+}
+
+function copyRestockList() {
+  const active = restockItems.filter(it => it.buyQty > 0);
+  if (!active.length) {
+    showToast('ไม่มีรายการที่ต้องซื้อ', true);
+    return;
+  }
+  const total = active.reduce((s, it) => s + (it.buyQty * it.cost), 0);
+  const lines = [
+    `🛍️ ใบสั่งซื้อของเข้า สหกรณ์ชั้น 8 (${todayStr()})`,
+    '--------------------------------',
+    ...active.map((it, i) => `${i + 1}. ${it.name} — ซื้อ ${it.buyQty} ชิ้น (เหลือ ${it.qtyleft}) ≈ ${fmtMoney(it.buyQty * it.cost)}`),
+    '--------------------------------',
+    `💰 งบประมาณรวมโดยประมาณ: ${fmtMoney(total)}`
+  ];
+  const text = lines.join('\n');
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => {
+      showToast('คัดลอกรายการสั่งซื้อแล้ว ส่งเข้าแชทได้เลย!');
+    }).catch(() => showToast('คัดลอกไม่สำเร็จ กรุณาลองใหม่', true));
+  } else {
+    showToast('เบราว์เซอร์ไม่รองรับการคัดลอกอัตโนมัติ', true);
+  }
+}
+
 // Init
 (function init() {
   const savedTheme = localStorage.getItem('coop_theme') || 'emerald';

@@ -71,6 +71,7 @@ let transactions = JSON.parse(localStorage.getItem('coop_tx') || '[]');
 let shares = JSON.parse(localStorage.getItem('coop_shares') || '[]');
 let inventory = JSON.parse(localStorage.getItem('coop_inventory') || '[]');
 let inventoryLots = JSON.parse(localStorage.getItem('coop_inventory_lots') || '[]');
+let auditLogs = JSON.parse(localStorage.getItem('coop_audit_logs') || '[]');
 let users = JSON.parse(localStorage.getItem('coop_users') || '[]');
 
 let marketingChart = null;
@@ -361,7 +362,11 @@ async function sendToSheet(params) {
     return false;
   }
   try {
-    const qs = new URLSearchParams(params).toString();
+    const payload = { ...params };
+    if (currentUser && currentUser.username && !payload.actor) {
+      payload.actor = currentUser.username;
+    }
+    const qs = new URLSearchParams(payload).toString();
     const isWorker = sheetsUrl.includes('workers.dev');
     if (isWorker) {
       const res = await fetch(`${sheetsUrl}?${qs}`, { method: 'GET' });
@@ -385,18 +390,20 @@ async function sendToSheet(params) {
 async function syncFromSheets(notify = false) {
   if (!sheetsUrl) return;
   try {
-    const [txRes, shareRes, invRes, userRes, lotRes] = await Promise.all([
+    const [txRes, shareRes, invRes, userRes, lotRes, auditRes] = await Promise.all([
       fetch(`${sheetsUrl}?sheet=transactions`),
       fetch(`${sheetsUrl}?sheet=shares`),
       fetch(`${sheetsUrl}?sheet=inventory`),
       fetch(`${sheetsUrl}?sheet=users`),
-      fetch(`${sheetsUrl}?sheet=inventory_lots`)
+      fetch(`${sheetsUrl}?sheet=inventory_lots`),
+      fetch(`${sheetsUrl}?sheet=audit_logs`)
     ]);
     const txData = await txRes.json();
     const shareData = await shareRes.json();
     const invData = await invRes.json();
     const userData = await userRes.json();
     const lotData = await lotRes.json().catch(() => []);
+    const auditData = await auditRes.json().catch(() => []);
 
     if (Array.isArray(txData)) {
       transactions = txData;
@@ -417,6 +424,10 @@ async function syncFromSheets(notify = false) {
     if (Array.isArray(lotData)) {
       inventoryLots = lotData;
       localStorage.setItem('coop_inventory_lots', JSON.stringify(inventoryLots));
+    }
+    if (Array.isArray(auditData)) {
+      auditLogs = auditData;
+      localStorage.setItem('coop_audit_logs', JSON.stringify(auditLogs));
     }
     renderAll();
     if (notify) showToast('ซิงค์ข้อมูลจาก Google Sheets สำเร็จ');
@@ -515,6 +526,8 @@ function enterApp() {
 
   const isAdmin = currentUser.isAdmin === true;
   document.getElementById('nav-users').classList.toggle('hidden', !isAdmin);
+  const navAudit = document.getElementById('nav-audit');
+  if (navAudit) navAudit.classList.toggle('hidden', !isAdmin);
   document.getElementById('nav-sheets').classList.toggle('hidden', !isAdmin);
 
   const sharePriceEl = document.getElementById('share-price');
@@ -542,10 +555,23 @@ function logout() {
 }
 
 function switchTab(tab) {
-  if ((tab === 'users' || tab === 'sheets') && (!currentUser || !currentUser.isAdmin)) {
+  if ((tab === 'users' || tab === 'audit' || tab === 'sheets') && (!currentUser || !currentUser.isAdmin)) {
     showToast('หน้านี้สำหรับ Admin เท่านั้น', true);
     return;
   }
+  ['dashboard', 'pos', 'add', 'history', 'shares', 'inventory', 'users', 'audit', 'sheets'].forEach(t => {
+    const el = document.getElementById(`tab-${t}`);
+    if (el) el.classList.toggle('hidden', t !== tab);
+  });
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.tab === tab);
+  });
+  if (tab === 'dashboard') renderDashboard();
+  if (tab === 'pos') { renderPosCatalog(); renderPosCart(); renderPosDailySummary(); }
+  if (tab === 'shares') renderShares();
+  if (tab === 'inventory') renderInventory();
+  if (tab === 'audit') renderAuditLogs();
+}
   ['dashboard', 'pos', 'add', 'history', 'shares', 'inventory', 'users', 'sheets'].forEach(t => {
     document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
   });
@@ -721,6 +747,7 @@ function renderAll() {
   renderShares();
   renderInventory();
   renderUsers();
+  renderAuditLogs();
   renderPosCatalog();
   renderPosCart();
   renderPosDailySummary();
@@ -996,6 +1023,115 @@ function renderShares() {
         </td>
       </tr>`).join('')
     : '<tr><td colspan="7" class="p-6 text-center text-slate-400">ยังไม่มีประวัติการซื้อหุ้น</td></tr>';
+  renderDividendCalc();
+}
+
+/**
+ * คำนวณเงินปันผลอัตโนมัติตามสัดส่วนหุ้นและ % ของกำไรสุทธิ
+ */
+function renderDividendCalc() {
+  const tbody = document.getElementById('dividend-tbody');
+  if (!tbody) return;
+  const pct = Math.min(100, Math.max(0, Number(document.getElementById('dividend-pct')?.value) || 0));
+  const totalInc = transactions.filter(t => t.type === 'income').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const totalExp = transactions.filter(t => t.type === 'expense').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const netProfit = Math.max(0, totalInc - totalExp);
+  const pool = netProfit * (pct / 100);
+
+  const byMember = {};
+  let totalShares = 0;
+  shares.forEach(r => {
+    const m = String(r.member || 'ไม่ระบุ').trim();
+    const q = Number(r.shares) || 0;
+    byMember[m] = (byMember[m] || 0) + q;
+    totalShares += q;
+  });
+  const perShare = totalShares > 0 ? pool / totalShares : 0;
+
+  if (document.getElementById('div-net-profit')) document.getElementById('div-net-profit').textContent = fmtMoney(netProfit);
+  if (document.getElementById('div-pool-amount')) document.getElementById('div-pool-amount').textContent = fmtMoney(pool);
+  if (document.getElementById('div-per-share')) document.getElementById('div-per-share').textContent = fmtMoney(perShare);
+
+  const members = Object.keys(byMember);
+  tbody.innerHTML = members.length
+    ? members.map(m => {
+      const q = byMember[m];
+      const ratio = totalShares > 0 ? (q / totalShares) * 100 : 0;
+      const amt = q * perShare;
+      return `<tr class="hover:bg-slate-50">
+        <td class="p-3 font-medium text-slate-800">${m}</td>
+        <td class="p-3 text-right">${q.toLocaleString()}</td>
+        <td class="p-3 text-right">${ratio.toFixed(1)}%</td>
+        <td class="p-3 text-right font-heading font-bold text-emerald-700">${fmtMoney(amt)}</td>
+      </tr>`;
+    }).join('')
+    : '<tr><td colspan="4" class="p-4 text-center text-slate-400">ยังไม่มีข้อมูลผู้ถือหุ้น</td></tr>';
+}
+
+/**
+ * แสดงตาราง Audit Log สำหรับ Admin
+ */
+function renderAuditLogs() {
+  const tbody = document.getElementById('audit-tbody');
+  if (!tbody) return;
+  const q = (document.getElementById('audit-search')?.value || '').trim().toLowerCase();
+  const rows = auditLogs.filter(a => {
+    if (!q) return true;
+    return `${a.timestamp || ''} ${a.actor || ''} ${a.action || ''} ${a.target || ''} ${a.detail || ''}`.toLowerCase().includes(q);
+  });
+  tbody.innerHTML = rows.length
+    ? rows.map(a => `
+      <tr class="hover:bg-slate-50">
+        <td class="p-3 whitespace-nowrap text-xs text-slate-500">${a.timestamp || ''}</td>
+        <td class="p-3 font-medium text-slate-800">${a.actor || '-'}</td>
+        <td class="p-3"><span class="px-2 py-0.5 rounded-full text-xs bg-indigo-50 text-indigo-700 border border-indigo-200">${a.action || '-'}</span></td>
+        <td class="p-3 text-slate-700">${a.target || '-'}</td>
+        <td class="p-3 text-slate-500 text-xs">${a.detail || '-'}</td>
+      </tr>`).join('')
+    : '<tr><td colspan="5" class="p-6 text-center text-slate-400">ยังไม่มีประวัติการทำงานของ Admin</td></tr>';
+}
+
+/**
+ * ฟังก์ชันช่วยดาวน์โหลดไฟล์ CSV (รองรับภาษาไทยใน Microsoft Excel ด้วย UTF-8 BOM)
+ */
+function downloadCsv(filename, headers, rows) {
+  const escapeCell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const csvContent = '\uFEFF' + [headers.map(escapeCell).join(','), ...rows.map(r => r.map(escapeCell).join(','))].join('\r\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast(`ดาวน์โหลด ${filename} เรียบร้อยแล้ว`);
+}
+
+function exportTransactionsCsv() {
+  downloadCsv(
+    `coop8-transactions-${todayStr()}.csv`,
+    ['วันที่', 'ผู้บันทึก', 'ประเภท', 'หมวดหมู่', 'จำนวนเงิน', 'หมายเหตุ'],
+    transactions.map(t => [t.date, t.member, t.type === 'income' ? 'รายรับ' : 'รายจ่าย', t.category, t.amount, t.note])
+  );
+}
+
+function exportInventoryCsv() {
+  const items = getLatestInventoryProducts();
+  downloadCsv(
+    `coop8-inventory-${todayStr()}.csv`,
+    ['ชื่อสินค้า', 'บาร์โค้ด', 'ประเภทสินค้า', 'คงเหลือ', 'ทุนต่อชิ้น', 'ราคาขาย', 'มูลค่าทุนรวม'],
+    items.map(x => [x.name, x.barcode, x.product_type, x.qtyleft, x.cost, x.price, Math.max(0, x.qtyleft) * x.cost])
+  );
+}
+
+function exportSharesCsv() {
+  downloadCsv(
+    `coop8-shares-${todayStr()}.csv`,
+    ['วันที่', 'ผู้ถือหุ้น', 'จำนวนหุ้น', 'ราคาต่อหุ้น', 'มูลค่ารวม', 'หมายเหตุ'],
+    shares.map(r => [r.date, r.member, r.shares, r.pricePerShare, r.totalValue, r.note])
+  );
 }
 
 async function deleteShare(index) {

@@ -832,9 +832,6 @@ document.getElementById('tx-form').addEventListener('submit', async (e) => {
     }
   }
 });
-  const members = Object.keys(byMember);
-  const totalCoopShares = Number(coopSettings.total_coop_shares) || 0;
-  const remainingShares = totalCoopShares > 0 ? Math.max(0, totalCoopShares - totalQty) : null;
 
 function cancelEditTx() {
   editingTxIndex = null;

@@ -364,7 +364,13 @@ async function sendToSheet(params) {
     const isWorker = sheetsUrl.includes('workers.dev');
     if (isWorker) {
       const res = await fetch(`${sheetsUrl}?${qs}`, { method: 'GET' });
-      return res.ok;
+      let data = null;
+      try { data = await res.json(); } catch (_) {}
+      if (!res.ok || (data && (data.status === 'error' || data.status === 'not_found'))) {
+        showToast((data && data.message) || 'อัปเดตฐานข้อมูลไม่สำเร็จ (ไม่พบรายการ)', true);
+        return false;
+      }
+      return true;
     }
     await fetch(`${sheetsUrl}?${qs}`, { method: 'GET', mode: 'no-cors' });
     return true;
@@ -567,7 +573,10 @@ document.getElementById('tx-form').addEventListener('submit', async (e) => {
     cancelEditTx();
     renderAll();
     const ok = await sendToSheet({ action: 'tx_update', id: existing.id ?? '', rowIndex: idx, ...item });
-    if (ok) showToast('แก้ไขรายการแล้ว');
+    if (ok) {
+      showToast('แก้ไขรายการแล้ว');
+      await syncFromSheets(false);
+    }
   } else {
     transactions.push(item);
     localStorage.setItem('coop_tx', JSON.stringify(transactions));
@@ -575,7 +584,10 @@ document.getElementById('tx-form').addEventListener('submit', async (e) => {
     document.getElementById('tx-amount').value = '';
     document.getElementById('tx-note').value = '';
     const ok = await sendToSheet({ action: 'tx_add', ...item });
-    if (ok) showToast('บันทึกรายการขึ้น Google Sheets แล้ว');
+    if (ok) {
+      showToast('บันทึกรายการขึ้นฐานข้อมูลแล้ว');
+      await syncFromSheets(false);
+    }
   }
 });
 
@@ -724,7 +736,10 @@ document.getElementById('share-form').addEventListener('submit', async (e) => {
     cancelEditShare();
     renderAll();
     const ok = await sendToSheet({ action: 'share_update', id: existingShare.id ?? '', rowIndex: idx, ...item });
-    if (ok) showToast('แก้ไขประวัติการซื้อหุ้นแล้ว');
+    if (ok) {
+      showToast('แก้ไขประวัติการซื้อหุ้นแล้ว');
+      await syncFromSheets(false);
+    }
   } else if (!isAdmin) {
     item.note = `[รออนุมัติ] ${rawNote}`.trim();
     pendingShareRequest = item;
@@ -754,7 +769,10 @@ document.getElementById('share-form').addEventListener('submit', async (e) => {
     calcShareTotal();
     const ok1 = await sendToSheet({ action: 'share_add', ...item });
     const ok2 = await sendToSheet({ action: 'tx_add', ...shareTx });
-    if (ok1 && ok2) showToast('บันทึกการซื้อหุ้นและเพิ่มเป็นรายรับขึ้น Google Sheets แล้ว');
+    if (ok1 && ok2) {
+      showToast('บันทึกการซื้อหุ้นและเพิ่มเป็นรายรับขึ้นฐานข้อมูลแล้ว');
+      await syncFromSheets(false);
+    }
   }
 });
 
@@ -1038,7 +1056,10 @@ document.getElementById('inv-form').addEventListener('submit', async (e) => {
     cancelEditInv();
     renderAll();
     const ok = await sendToSheet({ action: 'inv_update', id: oldItem.id ?? '', rowIndex: idx, ...item });
-    if (ok) showToast('แก้ไขรายการคลังสินค้าแล้ว');
+    if (ok) {
+      showToast('แก้ไขรายการคลังสินค้าแล้ว');
+      await syncFromSheets(false);
+    }
     return;
   }
 
@@ -1096,8 +1117,9 @@ document.getElementById('inv-form').addEventListener('submit', async (e) => {
     } else if (autoTx && okTx) {
       showToast(`บันทึกคลังสินค้าและลงรายจ่าย "ซื้อสินค้าเข้าร้าน" ${fmtMoney(autoTx.amount)} แล้ว`);
     } else {
-      showToast('บันทึกข้อมูลคลังสินค้าขึ้น Google Sheets แล้ว');
+      showToast('บันทึกข้อมูลคลังสินค้าขึ้นฐานข้อมูลแล้ว');
     }
+    await syncFromSheets(false);
   }
 });
 

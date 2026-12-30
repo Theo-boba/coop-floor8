@@ -122,3 +122,64 @@ if (shareForm) {
     if (ok1 && ok2) { showToast('บันทึกการซื้อหุ้นเรียบร้อยแล้ว'); await syncFromSheets(false); }
   });
 }
+
+async function deleteShare(index) {
+  if (!canEditDelete()) return;
+  const r = shares[index];
+  if (!r) return;
+  const ok = await confirmActionModal(
+    'ยืนยันลบรายการหุ้น',
+    `ต้องการลบหุ้นของ "${r.member}" จำนวน ${r.shares} หุ้น (${fmtMoney(r.totalValue)}) และรายรับค่าหุ้นที่ผูกกัน ใช่หรือไม่?`
+  );
+  if (!ok) return;
+
+  shares.splice(index, 1);
+  localStorage.setItem('coop_shares', JSON.stringify(shares));
+
+  // ตามไปลบรายรับหมวด "ค่าหุ้น" ใน transactions ฝั่งหน้าเว็บด้วย
+  let txToDelete = null;
+  const rMember = String(r.member || '').trim().toLowerCase();
+  const rTotal = Number(r.totalValue) || 0;
+  const rDate = String(r.date || '').slice(0, 10);
+  for (let i = transactions.length - 1; i >= 0; i--) {
+    const t = transactions[i];
+    if (
+      t.type === 'income' &&
+      String(t.category || '').trim() === 'ค่าหุ้น' &&
+      String(t.member || '').trim().toLowerCase() === rMember &&
+      Math.abs((Number(t.amount) || 0) - rTotal) < 0.01 &&
+      String(t.date || '').slice(0, 10) === rDate
+    ) {
+      txToDelete = { idx: i, id: t.id ?? '' };
+      transactions.splice(i, 1);
+      localStorage.setItem('coop_tx', JSON.stringify(transactions));
+      break;
+    }
+  }
+  if (!txToDelete) {
+    for (let i = transactions.length - 1; i >= 0; i--) {
+      const t = transactions[i];
+      if (
+        t.type === 'income' &&
+        String(t.category || '').trim() === 'ค่าหุ้น' &&
+        String(t.member || '').trim().toLowerCase() === rMember &&
+        Math.abs((Number(t.amount) || 0) - rTotal) < 0.01
+      ) {
+        txToDelete = { idx: i, id: t.id ?? '' };
+        transactions.splice(i, 1);
+        localStorage.setItem('coop_tx', JSON.stringify(transactions));
+        break;
+      }
+    }
+  }
+
+  renderAll();
+  const res = await sendToSheet({ action: 'share_delete', id: r.id ?? '', rowIndex: index });
+  if (txToDelete) {
+    await sendToSheet({ action: 'tx_delete', id: txToDelete.id, rowIndex: txToDelete.idx });
+  }
+  if (res) {
+    showToast(txToDelete ? 'ลบรายการหุ้นและรายรับค่าหุ้นที่ผูกกันแล้ว' : 'ลบรายการหุ้นแล้ว');
+    await syncFromSheets(false);
+  }
+}

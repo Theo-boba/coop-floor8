@@ -1219,6 +1219,16 @@ if (invForm) {
     inventory.push(item);
     localStorage.setItem('coop_inventory', JSON.stringify(inventory));
 
+    // ส่งเข้าคลังสินค้า (D1) ก่อนเป็นอันดับแรก
+    const ok = await sendToSheet({ action: 'inv_add', timestamp, name, category, qty: qtyDelta, qtyleft, cost, price, barcode, product_type, expiry_date, note, slip_url });
+    if (!ok) {
+      // ถ้าบันทึกคลังไม่สำเร็จ ให้ถอนออกจากหน้าเว็บและหยุดทันที จะได้ไม่ไปโผล่แค่ในประวัติรายการ
+      inventory.pop();
+      localStorage.setItem('coop_inventory', JSON.stringify(inventory));
+      renderAll();
+      return;
+    }
+
     // บันทึกรายจ่ายซื้อสินค้าเข้าร้านอัตโนมัติ (เฉพาะสินค้าเข้าที่มีต้นทุน)
     const totalCostInput = Number(document.getElementById('inv-total-cost')?.value) || (rawQty * cost);
     let txOk = true;
@@ -1245,9 +1255,8 @@ if (invForm) {
     updateInvPrevQty();
     renderAll();
 
-    const ok = await sendToSheet({ action: 'inv_add', timestamp, name, category, qty: qtyDelta, qtyleft, cost, price, barcode, product_type, expiry_date, note, slip_url });
-    if (ok && txOk) {
-      showToast('บันทึกคลังสินค้าขึ้นฐานข้อมูลแล้ว');
+    if (txOk) {
+      showToast('บันทึกคลังสินค้าและรายจ่ายขึ้นฐานข้อมูลแล้ว');
       await syncFromSheets(false);
     }
   });

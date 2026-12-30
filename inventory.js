@@ -313,6 +313,18 @@ async function deleteInv(index) {
         break;
       }
     }
+    // กรณีวันที่ต่างกันเพราะ Timezone (UTC vs +07) ให้หาล่าสุดที่ชื่อและจำนวนตรงกัน
+    if (!txToDelete) {
+      for (let i = transactions.length - 1; i >= 0; i--) {
+        const t = transactions[i];
+        if (t.type === 'expense' && String(t.category || '').trim() === 'ซื้อสินค้าเข้าร้าน' && String(t.note || '').includes(matchTag)) {
+          txToDelete = { idx: i, id: t.id ?? '' };
+          transactions.splice(i, 1);
+          localStorage.setItem('coop_tx', JSON.stringify(transactions));
+          break;
+        }
+      }
+    }
   }
 
   renderAll();

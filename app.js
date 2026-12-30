@@ -619,6 +619,9 @@ function switchTab(tabName) {
     renderPosDailySummary();
     renderPosCatalog();
     renderPosCart();
+  } else if (tabName === 'users') {
+    renderUsers();
+    syncFromSheets(false);
   }
 }
 
@@ -1333,19 +1336,23 @@ async function deleteInv(index) {
 function renderUsers() {
   const tbody = document.getElementById('users-tbody');
   if (!tbody) return;
-  tbody.innerHTML = users.length
-    ? users.map(u => `
+  const list = Array.isArray(users) ? users : [];
+  tbody.innerHTML = list.length
+    ? list.map(u => {
+      const uname = u.username || u.displayName || '-';
+      return `
       <tr class="hover:bg-slate-50">
-        <td class="p-3 font-medium">${u.username}</td>
+        <td class="p-3 font-medium text-slate-800">${uname}</td>
         <td class="p-3">${u.role || '-'}</td>
         <td class="p-3">${u.isAdmin ? '<span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-xs">Admin</span>' : 'สมาชิก'}</td>
         <td class="p-3">${u.isBanned ? '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-xs">รออนุมัติ/ระงับ</span>' : '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-xs">ใช้งานได้</span>'}</td>
         <td class="p-3 text-center whitespace-nowrap">
-          <button onclick="toggleBanUser('${u.username}', ${!u.isBanned})" class="px-2 py-1 text-xs rounded-lg bg-sky-100 text-sky-700 hover:bg-sky-200 mr-1">${u.isBanned ? 'อนุมัติ/ปลด' : 'ระงับ'}</button>
-          <button onclick="deleteUser('${u.username}')" class="px-2 py-1 text-xs rounded-lg bg-rose-100 text-rose-700 hover:bg-rose-200">ลบ</button>
+          <button onclick="toggleBanUser('${uname}', ${!u.isBanned})" class="px-2 py-1 text-xs rounded-lg bg-sky-100 text-sky-700 hover:bg-sky-200 mr-1">${u.isBanned ? 'อนุมัติ/ปลด' : 'ระงับ'}</button>
+          <button onclick="deleteUser('${uname}')" class="px-2 py-1 text-xs rounded-lg bg-rose-100 text-rose-700 hover:bg-rose-200">ลบ</button>
         </td>
-      </tr>`).join('')
-    : '<tr><td colspan="5" class="p-4 text-center text-slate-400">ไม่มีรายชื่อผู้ใช้</td></tr>';
+      </tr>`;
+    }).join('')
+    : '<tr><td colspan="5" class="p-4 text-center text-slate-400">ไม่มีรายชื่อผู้ใช้ (กดปุ่ม 🔄 ซิงค์ข้อมูล ด้านบนเพื่อโหลดใหม่)</td></tr>';
 }
 
 async function toggleBanUser(username, banned) {

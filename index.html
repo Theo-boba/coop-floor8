@@ -539,10 +539,10 @@
             </div>
             <div class="sm:col-span-2 p-3 rounded-xl bg-slate-50 border border-dashed border-slate-300 space-y-2">
               <div class="flex items-center justify-between gap-2 flex-wrap">
-                <label for="tx-slip" class="text-sm font-medium text-slate-700">🧾 แนบรูปสลิปการโอนเงิน (ถ้ามี)</label>
+                <label for="tx-slip" class="text-sm font-medium text-slate-700">🧾 แนบรูปสลิปการโอนเงิน <span class="text-rose-600 font-bold">* (บังคับ)</span></label>
                 <button type="button" id="tx-slip-clear-btn" onclick="clearSlipInput('tx')" class="hidden text-xs text-rose-600 hover:underline">ลบรูป</button>
               </div>
-              <input type="file" id="tx-slip" accept="image/*" onchange="handleSlipUpload(event, 'tx')" class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-emerald-100 file:text-emerald-800 file:font-medium hover:file:bg-emerald-200 cursor-pointer" />
+              <input type="file" id="tx-slip" accept="image/*" required onchange="handleSlipUpload(event, 'tx')" class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-emerald-100 file:text-emerald-800 file:font-medium hover:file:bg-emerald-200 cursor-pointer" />
               <img id="tx-slip-preview" src="" alt="ตัวอย่างสลิป" class="hidden max-h-40 rounded-lg border border-slate-200 mx-auto" />
             </div>
             <div class="sm:col-span-2 pt-2">
@@ -655,10 +655,10 @@
               </div>
               <div class="p-3 rounded-xl bg-slate-50 border border-dashed border-slate-300 space-y-2">
                 <div class="flex items-center justify-between gap-2 flex-wrap">
-                  <label for="share-slip" class="text-sm font-medium text-slate-700">🧾 แนบรูปสลิปโอนค่าหุ้น (ถ้ามี)</label>
+                  <label for="share-slip" class="text-sm font-medium text-slate-700">🧾 แนบรูปสลิปโอนค่าหุ้น <span class="text-rose-600 font-bold">* (บังคับ)</span></label>
                   <button type="button" id="share-slip-clear-btn" onclick="clearSlipInput('share')" class="hidden text-xs text-rose-600 hover:underline">ลบรูป</button>
                 </div>
-                <input type="file" id="share-slip" accept="image/*" onchange="handleSlipUpload(event, 'share')" class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-emerald-100 file:text-emerald-800 file:font-medium hover:file:bg-emerald-200 cursor-pointer" />
+                <input type="file" id="share-slip" accept="image/*" required onchange="handleSlipUpload(event, 'share')" class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-emerald-100 file:text-emerald-800 file:font-medium hover:file:bg-emerald-200 cursor-pointer" />
                 <img id="share-slip-preview" src="" alt="ตัวอย่างสลิป" class="hidden max-h-40 rounded-lg border border-slate-200 mx-auto" />
               </div>
               <button type="submit" id="share-submit-btn" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-900 hover:from-emerald-600 hover:to-emerald-800 text-white font-heading font-medium shadow transition">
@@ -859,10 +859,10 @@
               </div>
               <div class="p-3 rounded-xl bg-slate-50 border border-dashed border-slate-300 space-y-2">
                 <div class="flex items-center justify-between gap-2 flex-wrap">
-                  <label for="inv-slip" class="text-xs font-medium text-slate-700">🧾 แนบรูปสลิป/บิลซื้อสินค้า (ถ้ามี)</label>
+                  <label for="inv-slip" class="text-xs font-medium text-slate-700">🧾 แนบรูปสลิป/บิลซื้อสินค้า <span class="text-rose-600 font-bold">* (บังคับ)</span></label>
                   <button type="button" id="inv-slip-clear-btn" onclick="clearSlipInput('inv')" class="hidden text-xs text-rose-600 hover:underline">ลบรูป</button>
                 </div>
-                <input type="file" id="inv-slip" accept="image/*" onchange="handleSlipUpload(event, 'inv')" class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-emerald-100 file:text-emerald-800 file:font-medium hover:file:bg-emerald-200 cursor-pointer" />
+                <input type="file" id="inv-slip" accept="image/*" required onchange="handleSlipUpload(event, 'inv')" class="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-emerald-100 file:text-emerald-800 file:font-medium hover:file:bg-emerald-200 cursor-pointer" />
                 <img id="inv-slip-preview" src="" alt="ตัวอย่างสลิป" class="hidden max-h-36 rounded-lg border border-slate-200 mx-auto" />
               </div>
               <button type="submit" id="inv-submit-btn" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-emerald-900 hover:from-emerald-600 hover:to-emerald-800 text-white font-heading font-medium shadow transition">

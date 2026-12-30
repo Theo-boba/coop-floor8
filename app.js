@@ -1014,6 +1014,8 @@ document.getElementById('inv-form').addEventListener('submit', async (e) => {
   }
   const qtyleftInput = document.getElementById('inv-qtyleft').value;
   const cost = Number(document.getElementById('inv-cost').value) || 0;
+  const price = Number(document.getElementById('inv-price').value) || 0;
+  const note = (document.getElementById('inv-note')?.value || '').trim();
   // ล้างแท็ก [TYPE:...] และ [SKU:...] ออกจาก note เพื่อให้ช่อง note เก็บเฉพาะหมายเหตุจริงๆ
   const cleanNote = note
     .replace(/\[TYPE:[^\]]+\]\s*/g, '')

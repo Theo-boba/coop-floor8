@@ -44,8 +44,14 @@ function renderShares() {
   }
 
   const divPctEl = document.getElementById('dividend-pct');
-  if (divPctEl && document.activeElement !== divPctEl) {
-    divPctEl.value = String(coopSettings.dividend_pct ?? '60');
+  if (divPctEl) {
+    if (document.activeElement !== divPctEl) {
+      divPctEl.value = String(coopSettings.dividend_pct ?? '60');
+    }
+    const isAdmin = canEditDelete();
+    divPctEl.disabled = !isAdmin;
+    divPctEl.classList.toggle('bg-slate-100', !isAdmin);
+    divPctEl.classList.toggle('cursor-not-allowed', !isAdmin);
   }
 
   const sCtx = document.getElementById('shareChart');
@@ -193,7 +199,10 @@ function renderDividendCalc() {
   if (!tbody) return;
 
   const pctInput = document.getElementById('dividend-pct');
-  const pct = pctInput ? Math.max(0, Math.min(100, Number(pctInput.value) || 0)) : (Number(coopSettings.dividend_pct) || 60);
+  const isAdmin = canEditDelete();
+  const pct = (isAdmin && pctInput)
+    ? Math.max(0, Math.min(100, Number(pctInput.value) || 0))
+    : Math.max(0, Math.min(100, Number(coopSettings.dividend_pct) || 60));
 
   // คำนวณกำไรสุทธิทั้งหมดจาก transactions (ไม่นับเงินค่าหุ้นเป็นกำไรปันผล? หรือใช้รายรับ-รายจ่ายรวมตามแดชบอร์ด)
   const totalInc = transactions.filter(t => t.type === 'income').reduce((s, t) => s + (Number(t.amount) || 0), 0);

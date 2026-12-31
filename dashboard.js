@@ -2,6 +2,7 @@ let marketingChart = null;
 let categoryChart = null;
 let topProductsChart = null;
 
+// ==================== DASHBOARD & WRBL FEATURES ====================
 function renderDashboard() {
   const filterVal = document.getElementById('dashboard-date-filter')?.value || 'all';
   const today = todayStr();
@@ -35,6 +36,8 @@ function renderDashboard() {
   if (document.getElementById('kpi-balance')) document.getElementById('kpi-balance').textContent = fmtMoney(balance);
   if (document.getElementById('kpi-margin')) document.getElementById('kpi-margin').textContent = `อัตรากำไร ${margin.toFixed(1)}%`;
 
+  renderCashSplitAndReports();
+
   const mCtx = document.getElementById('marketingChart');
   if (mCtx && typeof Chart !== 'undefined') {
     const byDate = {};
@@ -51,22 +54,8 @@ function renderDashboard() {
       data: {
         labels: labels.length ? labels : ['ยังไม่มีข้อมูล'],
         datasets: [
-          {
-            label: 'รายรับ (บาท)',
-            data: labels.length ? labels.map(d => byDate[d].inc) : [0],
-            borderColor: '#059669',
-            backgroundColor: 'rgba(5, 150, 105, 0.12)',
-            tension: 0.3,
-            fill: true
-          },
-          {
-            label: 'รายจ่าย (บาท)',
-            data: labels.length ? labels.map(d => byDate[d].exp) : [0],
-            borderColor: '#e11d48',
-            backgroundColor: 'rgba(225, 29, 72, 0.1)',
-            tension: 0.3,
-            fill: true
-          }
+          { label: 'รายรับ (บาท)', data: labels.length ? labels.map(d => byDate[d].inc) : [0], borderColor: '#059669', backgroundColor: 'rgba(5, 150, 105, 0.12)', tension: 0.3, fill: true },
+          { label: 'รายจ่าย (บาท)', data: labels.length ? labels.map(d => byDate[d].exp) : [0], borderColor: '#e11d48', backgroundColor: 'rgba(225, 29, 72, 0.1)', tension: 0.3, fill: true }
         ]
       },
       options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
@@ -114,9 +103,97 @@ function renderDashboard() {
   renderTopProductsChart();
 }
 
+function renderCashSplitAndReports() {
+  const dashTab = document.getElementById('tab-dashboard');
+  if (!dashTab) return;
+  let card = document.getElementById('coop-cash-split-card');
+  if (!card) {
+    card = document.createElement('div');
+    card.id = 'coop-cash-split-card';
+    card.className = 'glass-card rounded-2xl p-5 space-y-4 mb-6';
+    dashTab.insertBefore(card, dashTab.firstChild);
+  }
+
+  const shopIncome = transactions.filter(t => t.type === 'income' && String(t.category || '').trim() !== 'ค่าหุ้น').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const shopExpense = transactions.filter(t => t.type === 'expense').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const shopCash = shopIncome - shopExpense;
+  const shareCash = transactions.filter(t => t.type === 'income' && String(t.category || '').trim() === 'ค่าหุ้น').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+
+  const today = todayStr();
+  const todayTx = transactions.filter(t => t.date === today);
+  const todaySales = todayTx.filter(t => t.type === 'income' && String(t.category || '').trim() !== 'ค่าหุ้น').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const todayTransfer = todayTx.filter(t => t.type === 'income' && (t.payment_method === 'transfer' || String(t.note || '').includes('โอน'))).reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const todayCash = Math.max(0, todaySales - todayTransfer);
+  const todayExp = todayTx.filter(t => t.type === 'expense').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+
+  card.innerHTML = `
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h3 class="font-heading font-bold text-lg text-slate-800">💼 กระเป๋าเงินแยกประเภท &amp; รายงานปิดยอด</h3>
+        <p class="text-xs text-slate-500">แยกเงินร้านค้าออกจากเงินทุนเรือนหุ้นชัดเจน (ข้อมูล ณ วันที่ ${today})</p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" onclick="printDailySummaryReport()" class="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-heading font-semibold shadow transition">🖨️ พิมพ์สรุปวันนี้</button>
+        <button type="button" onclick="exportTransactionsCSV()" class="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-heading font-semibold shadow transition">📥 Export CSV (บัญชี)</button>
+        <button type="button" onclick="exportInventoryCSV()" class="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-heading font-semibold shadow transition">📥 CSV คลัง</button>
+        <button type="button" onclick="exportSharesCSV()" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-heading font-semibold shadow transition">📥 CSV หุ้น</button>
+      </div>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200">
+        <div class="text-xs text-emerald-700 font-medium">🏪 เงินสดร้านค้า (สุทธิ)</div>
+        <div class="font-heading font-bold text-2xl text-emerald-800 mt-1">${fmtMoney(shopCash)}</div>
+        <div class="text-[11px] text-emerald-600 mt-0.5">ไม่รวมเงินค่าหุ้น</div>
+      </div>
+      <div class="p-4 rounded-2xl bg-indigo-50 border border-indigo-200">
+        <div class="text-xs text-indigo-700 font-medium">📈 เงินทุนเรือนหุ้นสะสม</div>
+        <div class="font-heading font-bold text-2xl text-indigo-800 mt-1">${fmtMoney(shareCash)}</div>
+        <div class="text-[11px] text-indigo-600 mt-0.5">แยกเก็บจากกำไรร้าน</div>
+      </div>
+      <div class="p-4 rounded-2xl bg-sky-50 border border-sky-200">
+        <div class="text-xs text-sky-700 font-medium">📅 ยอดขายวันนี้ (สด / โอน)</div>
+        <div class="font-heading font-bold text-xl text-sky-800 mt-1">${fmtMoney(todayCash)} / ${fmtMoney(todayTransfer)}</div>
+        <div class="text-[11px] text-sky-600 mt-0.5">รวม ${fmtMoney(todaySales)}</div>
+      </div>
+      <div class="p-4 rounded-2xl bg-rose-50 border border-rose-200">
+        <div class="text-xs text-rose-700 font-medium">💸 รายจ่ายวันนี้</div>
+        <div class="font-heading font-bold text-2xl text-rose-700 mt-1">${fmtMoney(todayExp)}</div>
+        <div class="text-[11px] text-rose-600 mt-0.5">คงเหลือวันนี้ ${fmtMoney(todaySales - todayExp)}</div>
+      </div>
+    </div>
+  `;
+}
+
+function printDailySummaryReport() {
+  const today = todayStr();
+  const todayTx = transactions.filter(t => t.date === today);
+  const shopInc = todayTx.filter(t => t.type === 'income' && String(t.category || '').trim() !== 'ค่าหุ้น').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const trInc = todayTx.filter(t => t.type === 'income' && (t.payment_method === 'transfer' || String(t.note || '').includes('โอน'))).reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const cashInc = Math.max(0, shopInc - trInc);
+  const shareInc = todayTx.filter(t => t.type === 'income' && String(t.category || '').trim() === 'ค่าหุ้น').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const exp = todayTx.filter(t => t.type === 'expense').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+
+  const win = window.open('', '_blank', 'width=640,height=720');
+  if (!win) { showToast('เบราว์เซอร์บล็อกหน้าต่างพิมพ์ กรุณาอนุญาต Pop-up', true); return; }
+  win.document.write(`<!DOCTYPE html><html lang="th"><head><meta charset="UTF-8"><title>สรุปประจำวัน ${today}</title>
+    <style>body{font-family:'Noto Sans Thai',sans-serif;padding:24px;color:#0f172a;} .row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px dashed #cbd5e1;} .total{font-weight:700;font-size:18px;border-bottom:2px solid #065f46;} @media print{button{display:none;}}</style>
+    </head><body>
+      <h2 style="margin:0;color:#065f46;">สหกรณ์ชั้น 8 — ใบสรุปประจำวัน</h2>
+      <p style="margin:4px 0 16px;font-size:13px;color:#64748b;">วันที่: ${today} • จำนวนรายการ: ${todayTx.length} รายการ</p>
+      <div class="row"><span>รายรับร้านค้า (เงินสด)</span><span>${fmtMoney(cashInc)}</span></div>
+      <div class="row"><span>รายรับร้านค้า (โอน/พร้อมเพย์)</span><span>${fmtMoney(trInc)}</span></div>
+      <div class="row"><span>รวมรายรับร้านค้า</span><span><b>${fmtMoney(shopInc)}</b></span></div>
+      <div class="row"><span>รายจ่ายวันนี้</span><span style="color:#e11d48;">-${fmtMoney(exp)}</span></div>
+      <div class="row"><span>รับค่าหุ้นวันนี้ (แยกกระเป๋า)</span><span style="color:#4338ca;">${fmtMoney(shareInc)}</span></div>
+      <div class="row total"><span>เงินสดร้านค้าสุทธิวันนี้</span><span style="color:#047857;">${fmtMoney(shopInc - exp)}</span></div>
+      <button onclick="window.print()" style="margin-top:20px;padding:10px 18px;background:#065f46;color:#fff;border:none;border-radius:8px;cursor:pointer;">🖨️ พิมพ์ใบสรุปนี้</button>
+    </body></html>`);
+  win.document.close();
+}
+
+// ==================== TOP PRODUCTS ====================
 function getRankedProducts(filterType = 'all') {
-  const typeMap = {};
-  const soldMap = {};
+  const typeMap = {}; const soldMap = {};
   inventory.forEach(it => {
     const name = String(it.name || '').trim();
     if (!name) return;
@@ -148,24 +225,10 @@ function renderTopProductsChart() {
   });
 }
 
-function openAllTopProductsModal() {
-  const modal = document.getElementById('top-products-modal');
-  const mainFilter = document.getElementById('top-products-filter')?.value || 'all';
-  const modalFilter = document.getElementById('top-products-modal-filter');
-  if (modalFilter) modalFilter.value = mainFilter;
-  renderAllTopProductsTable();
-  if (modal) modal.classList.remove('hidden');
-}
-
-function closeAllTopProductsModal() {
-  document.getElementById('top-products-modal')?.classList.add('hidden');
-}
-
 function renderAllTopProductsTable() {
   const tbody = document.getElementById('top-products-modal-tbody');
   if (!tbody) return;
-  const filterType = document.getElementById('top-products-modal-filter')?.value || 'all';
-  const list = getRankedProducts(filterType);
+  const list = getRankedProducts(document.getElementById('top-products-modal-filter')?.value || 'all');
   tbody.innerHTML = list.length
     ? list.map((p, idx) => `
       <tr class="hover:bg-slate-50">
@@ -175,6 +238,18 @@ function renderAllTopProductsTable() {
         <td class="p-3 text-right font-heading font-bold text-emerald-700">${p.sold.toLocaleString()}</td>
       </tr>`).join('')
     : '<tr><td colspan="4" class="p-6 text-center text-slate-400">ยังไม่มีข้อมูลการขายในหมวดนี้</td></tr>';
+}
+
+function openAllTopProductsModal() {
+  const modal = document.getElementById('top-products-modal');
+  const mf = document.getElementById('top-products-modal-filter');
+  if (mf) mf.value = document.getElementById('top-products-filter')?.value || 'all';
+  renderAllTopProductsTable();
+  modal?.classList.remove('hidden');
+}
+
+function closeAllTopProductsModal() {
+  document.getElementById('top-products-modal')?.classList.add('hidden');
 }
 
 // ==================== TRANSACTIONS HISTORY ====================
@@ -227,6 +302,22 @@ async function deleteTx(index) {
   if (!ok) return;
   transactions.splice(index, 1);
   localStorage.setItem('coop_tx', JSON.stringify(transactions));
+
+  // ตามไปลบรายการคลังสินค้าที่ผูกกัน (หมวด ซื้อสินค้าเข้าร้าน)
+  if (t.type === 'expense' && String(t.category || '').trim() === 'ซื้อสินค้าเข้าร้าน' && String(t.note || '').includes('คลังสินค้า:')) {
+    const match = String(t.note).match(/คลังสินค้า:\s*(.+?)\s*x(\d+)/);
+    if (match) {
+      const targetName = match[1].trim();
+      const targetQty = Number(match[2]) || 0;
+      const idxInv = [...inventory].reverse().findIndex(it => String(it.name || '').trim() === targetName && Math.abs(Number(it.qty) || 0) === targetQty);
+      if (idxInv >= 0) {
+        const realIdx = inventory.length - 1 - idxInv;
+        inventory.splice(realIdx, 1);
+        localStorage.setItem('coop_inventory', JSON.stringify(inventory));
+      }
+    }
+  }
+
   renderAll();
   const res = await sendToSheet({ action: 'tx_delete', id: t.id ?? '', rowIndex: index });
   if (res) { showToast('ลบรายการเรียบร้อยแล้ว'); await syncFromSheets(false); }
@@ -237,10 +328,7 @@ if (txFormEl) {
   txFormEl.addEventListener('submit', async (e) => {
     e.preventDefault();
     const slip_url = pendingSlipData.tx || '';
-    if (editingTxIndex === null && !slip_url) {
-      showToast('กรุณาแนบรูปสลิปก่อนบันทึกรายการ', true);
-      return;
-    }
+    if (editingTxIndex === null && !slip_url) { showToast('กรุณาแนบรูปสลิปก่อนบันทึกรายการ', true); return; }
     const item = {
       date: document.getElementById('tx-date').value,
       member: currentUser ? currentUser.username : document.getElementById('tx-member').value.trim(),
@@ -250,7 +338,6 @@ if (txFormEl) {
       note: document.getElementById('tx-note').value.trim(),
       ...(slip_url ? { slip_url } : {})
     };
-
     if (editingTxIndex !== null) {
       if (!canEditDelete()) { showToast('เฉพาะ Admin เท่านั้นที่แก้ไขรายการได้', true); return; }
       const idx = editingTxIndex;
@@ -258,10 +345,10 @@ if (txFormEl) {
       const finalSlip = slip_url || existing.slip_url || '';
       transactions[idx] = { ...item, id: existing.id, slip_url: finalSlip };
       localStorage.setItem('coop_tx', JSON.stringify(transactions));
-      cancelEditTx();
-      renderAll();
-      const ok = await sendToSheet({ action: 'tx_update', id: existing.id ?? '', rowIndex: idx, ...item, slip_url: finalSlip });
-      if (ok) { showToast('แก้ไขรายการแล้ว'); await syncFromSheets(false); }
+      cancelEditTx(); renderAll();
+      if (await sendToSheet({ action: 'tx_update', id: existing.id ?? '', rowIndex: idx, ...item, slip_url: finalSlip })) {
+        showToast('แก้ไขรายการแล้ว'); await syncFromSheets(false);
+      }
     } else {
       transactions.push(item);
       localStorage.setItem('coop_tx', JSON.stringify(transactions));
@@ -269,8 +356,9 @@ if (txFormEl) {
       document.getElementById('tx-amount').value = '';
       document.getElementById('tx-note').value = '';
       clearSlipInput('tx');
-      const ok = await sendToSheet({ action: 'tx_add', ...item });
-      if (ok) { showToast('บันทึกรายการขึ้นฐานข้อมูลแล้ว'); await syncFromSheets(false); }
+      if (await sendToSheet({ action: 'tx_add', ...item })) {
+        showToast('บันทึกรายการขึ้นฐานข้อมูลแล้ว'); await syncFromSheets(false);
+      }
     }
   });
 }
@@ -286,15 +374,12 @@ function cancelEditTx() {
   document.getElementById('tx-cancel-edit-btn').classList.add('hidden');
 }
 
-// ==================== AUDIT LOGS & USERS ====================
+// ==================== AUDIT LOGS & USERS & ROLE PERMISSIONS UI ====================
 function renderAuditLogs() {
   const tbody = document.getElementById('audit-tbody');
   if (!tbody) return;
   const q = (document.getElementById('audit-search')?.value || '').trim().toLowerCase();
-  const rows = auditLogs.filter(a => {
-    if (!q) return true;
-    return `${a.timestamp || ''} ${a.actor || ''} ${a.action || ''} ${a.target || ''} ${a.detail || ''}`.toLowerCase().includes(q);
-  });
+  const rows = auditLogs.filter(a => !q || `${a.timestamp || ''} ${a.actor || ''} ${a.action || ''} ${a.target || ''} ${a.detail || ''}`.toLowerCase().includes(q));
   tbody.innerHTML = rows.length
     ? rows.map(a => `
       <tr class="hover:bg-slate-50">
@@ -327,18 +412,95 @@ function renderUsers() {
       </tr>`;
     }).join('')
     : '<tr><td colspan="5" class="p-4 text-center text-slate-400">ไม่มีรายชื่อผู้ใช้ (กดปุ่ม 🔄 ซิงค์ข้อมูล ด้านบนเพื่อโหลดใหม่)</td></tr>';
+
+  renderRolePermissionsEditor();
+}
+
+function renderRolePermissionsEditor() {
+  if (!canEditDelete()) return;
+  const usersSection = document.getElementById('tab-users');
+  if (!usersSection) return;
+  let card = document.getElementById('role-permissions-card');
+  if (!card) {
+    card = document.createElement('div');
+    card.id = 'role-permissions-card';
+    card.className = 'glass-card rounded-2xl p-6 space-y-4 mt-6';
+    usersSection.appendChild(card);
+  }
+  const map = getRolePermissionsMap();
+  const permCols = [
+    { key: 'pos', label: 'POS (ขายของ)', locked: true },
+    { key: 'add', label: 'บันทึกรายรับ-รายจ่าย' },
+    { key: 'inventory', label: 'เพิ่ม/จัดการคลังสินค้า' },
+    { key: 'shares', label: 'บันทึกซื้อหุ้นสหกรณ์' }
+  ];
+  card.innerHTML = `
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h3 class="font-heading font-bold text-lg text-slate-800">🔐 ตั้งค่าสิทธิ์การบันทึกข้อมูลตามฝ่าย</h3>
+        <p class="text-xs text-slate-500">ทุกฝ่ายสามารถ <b>ดูข้อมูลได้ทุกหน้า</b> และ <b>ทำ POS ได้ทุกคน</b> แต่จะบันทึก/เพิ่มข้อมูลได้เฉพาะช่องที่ติ๊กอนุญาตไว้</p>
+      </div>
+      <button type="button" onclick="saveRolePermissionsFromUI()" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-heading font-semibold shadow transition">💾 บันทึกสิทธิ์ทั้งหมด</button>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm text-left border-collapse">
+        <thead>
+          <tr class="bg-slate-100 text-slate-700">
+            <th class="p-3 rounded-tl-xl">ชื่อฝ่าย</th>
+            ${permCols.map(c => `<th class="p-3 text-center">${c.label}</th>`).join('')}
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-200">
+          ${COOP_ROLES.map((role, rIdx) => {
+            const allowed = map[role]?.writeTabs || ['pos'];
+            return `
+              <tr class="hover:bg-slate-50">
+                <td class="p-3 font-medium text-slate-800">${role}</td>
+                ${permCols.map(c => `
+                  <td class="p-3 text-center">
+                    <input type="checkbox" data-role-idx="${rIdx}" data-perm-key="${c.key}" ${c.locked || allowed.includes(c.key) ? 'checked' : ''} ${c.locked ? 'disabled' : ''} class="w-4 h-4 accent-emerald-600 cursor-pointer" />
+                  </td>
+                `).join('')}
+              </tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+async function saveRolePermissionsFromUI() {
+  const newMap = {};
+  COOP_ROLES.forEach((role, rIdx) => {
+    const writeTabs = ['pos'];
+    document.querySelectorAll(`#role-permissions-card input[data-role-idx="${rIdx}"]`).forEach(cb => {
+      const key = cb.dataset.permKey;
+      if (key && key !== 'pos' && cb.checked) writeTabs.push(key);
+    });
+    newMap[role] = { writeTabs };
+  });
+  await saveRolePermissions(newMap);
 }
 
 async function toggleBanUser(username, banned) {
-  const ok = await sendToSheet({ action: 'user_ban', username, banned: String(banned) });
-  if (ok) { showToast('อัปเดตสถานะผู้ใช้แล้ว'); await syncFromSheets(false); }
+  if (await sendToSheet({ action: 'user_ban', username, banned: String(banned) })) {
+    showToast('อัปเดตสถานะผู้ใช้แล้ว'); await syncFromSheets(false);
+  }
 }
 
 async function deleteUser(username) {
-  const okConfirm = await confirmActionModal('ยืนยันลบผู้ใช้', `ต้องการลบบัญชี "${username}" ใช่หรือไม่?`);
-  if (!okConfirm) return;
-  const ok = await sendToSheet({ action: 'user_delete', username });
-  if (ok) { showToast('ลบบัญชีผู้ใช้แล้ว'); await syncFromSheets(false); }
+  if (!await confirmActionModal('ยืนยันลบผู้ใช้', `ต้องการลบบัญชี "${username}" ใช่หรือไม่?`)) return;
+  if (await sendToSheet({ action: 'user_delete', username })) {
+    showToast('ลบบัญชีผู้ใช้แล้ว'); await syncFromSheets(false);
+  }
+}
+
+function saveSheetsUrl() {
+  const val = (document.getElementById('sheets-url-input')?.value || '').trim();
+  if (!val) return;
+  sheetsUrl = val;
+  localStorage.setItem('coop_sheets_url', sheetsUrl);
+  showToast('บันทึก URL เรียบร้อยแล้ว');
 }
 
 const userForm = document.getElementById('user-form');
@@ -349,7 +511,8 @@ if (userForm) {
     const password = document.getElementById('new-password').value;
     const role = document.getElementById('new-role').value;
     const isAdmin = document.getElementById('new-isadmin').value === 'true';
-    const ok = await sendToSheet({ action: 'user_add', username, password, displayName: username, role, isAdmin: String(isAdmin), isBanned: 'false' });
-    if (ok) { userForm.reset(); showToast(`เพิ่มผู้ใช้ "${username}" แล้ว`); await syncFromSheets(false); }
+    if (await sendToSheet({ action: 'user_add', username, password, displayName: username, role, isAdmin: String(isAdmin), isBanned: 'false' })) {
+      userForm.reset(); showToast(`เพิ่มผู้ใช้ "${username}" แล้ว`); await syncFromSheets(false);
+    }
   });
 }

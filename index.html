@@ -1024,13 +1024,51 @@
       </section>
     </main>
   </div>
-
+<!-- ... existing code ... -->
+  <style>
+    @media (max-width: 767px) {
+      /* เพิ่มพื้นที่ด้านล่างไม่ให้แถบเมนูมือถือบังเนื้อหา */
+      body { padding-bottom: 84px; }
+      /* ทำให้ปุ่มและช่องกรอกสูงพอ กดด้วยนิ้วโป้งง่ายขึ้น */
+      button, input, select { min-height: 42px; }
+    }
+    .mobile-nav-btn.active {
+      color: #047857;
+      background-color: #ecfdf5;
+      font-weight: 700;
+    }
+  </style>
   <script src="core.js"></script>
   <script src="dashboard.js"></script>
   <script src="pos.js"></script>
   <script src="inventory.js"></script>
   <script src="shares.js"></script>
   <script src="main.js"></script>
+    <!-- แถบเมนูด้านล่างสำหรับมือถือ (Mobile Bottom Nav) -->
+  <nav id="mobile-bottom-nav" class="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 grid grid-cols-5 gap-1 p-1.5 shadow-[0_-4px_20px_rgba(0,0,0,0.08)] md:hidden">
+    <button type="button" onclick="switchTab('dashboard')" data-tab="dashboard" class="mobile-nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-600 text-[11px] font-heading transition">
+      <span class="text-lg leading-none mb-0.5">📊</span>
+      <span>แดชบอร์ด</span>
+    </button>
+    <button type="button" onclick="switchTab('pos')" data-tab="pos" class="mobile-nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-600 text-[11px] font-heading transition">
+      <span class="text-lg leading-none mb-0.5">🛒</span>
+      <span>POS</span>
+    </button>
+    <button type="button" onclick="switchTab('add')" data-tab="add" class="mobile-nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-600 text-[11px] font-heading transition">
+      <span class="text-lg leading-none mb-0.5">➕</span>
+      <span>บันทึก</span>
+    </button>
+    <button type="button" onclick="switchTab('inventory')" data-tab="inventory" class="mobile-nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-600 text-[11px] font-heading transition">
+      <span class="text-lg leading-none mb-0.5">📦</span>
+      <span>คลัง</span>
+    </button>
+    <button type="button" onclick="switchTab('shares')" data-tab="shares" class="mobile-nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-600 text-[11px] font-heading transition">
+      <span class="text-lg leading-none mb-0.5">📈</span>
+      <span>หุ้น</span>
+    </button>
+  </nav>
+</body>
+</html>
 </body>
 </html>
 </body>

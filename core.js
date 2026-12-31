@@ -465,7 +465,7 @@ function switchTab(tabName) {
   if (!canAccessTab(tabName)) { showToast('คุณไม่มีสิทธิ์เข้าถึงหน้านี้', true); return; }
   document.querySelectorAll('main > section').forEach(sec => sec.classList.add('hidden'));
   document.getElementById(`tab-${tabName}`)?.classList.remove('hidden');
-  document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.tab === tabName));
+  document.querySelectorAll('.tab-btn, .mobile-nav-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.tab === tabName));
   if (tabName === 'pos') {
     if (typeof renderPosDailySummary === 'function') renderPosDailySummary();
     if (typeof renderPosCatalog === 'function') renderPosCatalog();

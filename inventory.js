@@ -261,11 +261,22 @@ function editInv(index) {
   const it = inventory[index];
   if (!it) return;
   editingInvIndex = index;
+
+  const absQty = Math.abs(Number(it.qty) || 0);
+  const costVal = Number(it.cost) || 0;
+
   document.getElementById('inv-name').value = it.name || '';
   document.getElementById('inv-category').value = it.category || 'สินค้าเข้า (+)';
-  document.getElementById('inv-qty').value = Math.abs(Number(it.qty) || 0);
-  document.getElementById('inv-cost').value = it.cost || 0;
+  document.getElementById('inv-qty').value = absQty;
+  document.getElementById('inv-cost').value = costVal;
   document.getElementById('inv-price').value = it.price || 0;
+
+  // เติมมูลค่ารวมเดิม (จำนวน x ต้นทุนต่อชิ้น) ให้อัตโนมัติ
+  const totalCostEl = document.getElementById('inv-total-cost');
+  if (totalCostEl) {
+    totalCostEl.value = (absQty * costVal) > 0 ? (absQty * costVal).toFixed(2) : '';
+  }
+
   if (document.getElementById('inv-barcode')) document.getElementById('inv-barcode').value = it.barcode || '';
   if (document.getElementById('inv-product-type')) document.getElementById('inv-product-type').value = it.product_type || 'อาหาร/ขนม';
   if (document.getElementById('inv-note')) document.getElementById('inv-note').value = it.note || '';
@@ -274,7 +285,6 @@ function editInv(index) {
   calcInvProfit();
   switchTab('inventory');
 }
-
 function cancelEditInv() {
   editingInvIndex = null;
   const form = document.getElementById('inv-form');

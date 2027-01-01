@@ -200,13 +200,13 @@ function renderDividendCalc() {
 
   const pctInput = document.getElementById('dividend-pct');
   const isAdmin = canEditDelete();
-  const pct = (isAdmin && pctInput)
-    ? Math.max(0, Math.min(100, Number(pctInput.value) || 0))
-    : Math.max(0, Math.min(100, Number(coopSettings.dividend_pct) || 60));
-
-  // คำนวณกำไรสุทธิทั้งหมดจาก transactions (ไม่นับเงินค่าหุ้นเป็นกำไรปันผล? หรือใช้รายรับ-รายจ่ายรวมตามแดชบอร์ด)
-  const totalInc = transactions.filter(t => t.type === 'income').reduce((s, t) => s + (Number(t.amount) || 0), 0);
-  const totalExp = transactions.filter(t => t.type === 'expense').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  // คำนวณกำไรสุทธิที่ใช้ปันผลจากรายรับร้านค้าเท่านั้น (ไม่รวมเงินทุนค่าหุ้น)
+  const totalInc = transactions
+    .filter(t => t.type === 'income' && String(t.category || '').trim() !== 'ค่าหุ้น')
+    .reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const totalExp = transactions
+    .filter(t => t.type === 'expense')
+    .reduce((s, t) => s + (Number(t.amount) || 0), 0);
   const netProfit = Math.max(0, totalInc - totalExp);
   const dividendPool = (netProfit * pct) / 100;
 

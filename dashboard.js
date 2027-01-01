@@ -23,11 +23,11 @@ function renderDashboard() {
     if (filterVal === '30') return diffDays >= 0 && diffDays < 30;
     if (filterVal === 'month') return t.date.slice(0, 7) === today.slice(0, 7);
     if (filterVal === 'year') return t.date.slice(0, 4) === today.slice(0, 4);
-    return true;
-  });
+  // แยกหมวด "ค่าหุ้น" ออกจากการคำนวณรายได้รวม กำไรสุทธิ และกราฟของร้านค้า (ตามหลักบัญชีสหกรณ์จริง)
+  const operatingTx = filteredTx.filter(t => String(t.category || '').trim() !== 'ค่าหุ้น');
 
-  const totalInc = filteredTx.filter(t => t.type === 'income').reduce((s, t) => s + (Number(t.amount) || 0), 0);
-  const totalExp = filteredTx.filter(t => t.type === 'expense').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const totalInc = operatingTx.filter(t => t.type === 'income').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  const totalExp = operatingTx.filter(t => t.type === 'expense').reduce((s, t) => s + (Number(t.amount) || 0), 0);
   const balance = totalInc - totalExp;
   const margin = totalInc > 0 ? (balance / totalInc) * 100 : 0;
 
@@ -41,7 +41,7 @@ function renderDashboard() {
   const mCtx = document.getElementById('marketingChart');
   if (mCtx && typeof Chart !== 'undefined') {
     const byDate = {};
-    filteredTx.forEach(t => {
+    operatingTx.forEach(t => {
       const d = t.date || 'ไม่ระบุ';
       if (!byDate[d]) byDate[d] = { inc: 0, exp: 0 };
       if (t.type === 'income') byDate[d].inc += Number(t.amount) || 0;
@@ -65,7 +65,7 @@ function renderDashboard() {
   const cCtx = document.getElementById('categoryChart');
   if (cCtx && typeof Chart !== 'undefined') {
     const byCat = {};
-    filteredTx.forEach(t => {
+    operatingTx.forEach(t => {
       const cat = t.category || 'อื่นๆ';
       if (!byCat[cat]) byCat[cat] = { inc: 0, exp: 0 };
       if (t.type === 'income') byCat[cat].inc += Number(t.amount) || 0;

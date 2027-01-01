@@ -200,6 +200,16 @@ function renderDividendCalc() {
 
   const pctInput = document.getElementById('dividend-pct');
   const isAdmin = canEditDelete();
+  if (pctInput) {
+    if (document.activeElement !== pctInput) {
+      pctInput.value = String(coopSettings.dividend_pct ?? '60');
+    }
+    pctInput.disabled = !isAdmin;
+    pctInput.classList.toggle('bg-slate-100', !isAdmin);
+    pctInput.classList.toggle('cursor-not-allowed', !isAdmin);
+  }
+  const pct = Math.max(0, Math.min(100, Number(pctInput?.value ?? coopSettings.dividend_pct ?? 60) || 0));
+
   // คำนวณกำไรสุทธิที่ใช้ปันผลจากรายรับร้านค้าเท่านั้น (ไม่รวมเงินทุนค่าหุ้น)
   const totalInc = transactions
     .filter(t => t.type === 'income' && String(t.category || '').trim() !== 'ค่าหุ้น')

@@ -23,6 +23,9 @@ function renderDashboard() {
     if (filterVal === '30') return diffDays >= 0 && diffDays < 30;
     if (filterVal === 'month') return t.date.slice(0, 7) === today.slice(0, 7);
     if (filterVal === 'year') return t.date.slice(0, 4) === today.slice(0, 4);
+    return true;
+  });
+
   // แยกหมวด "ค่าหุ้น" ออกจากการคำนวณรายได้รวม กำไรสุทธิ และกราฟของร้านค้า (ตามหลักบัญชีสหกรณ์จริง)
   const operatingTx = filteredTx.filter(t => String(t.category || '').trim() !== 'ค่าหุ้น');
 

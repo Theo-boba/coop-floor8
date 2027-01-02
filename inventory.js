@@ -81,7 +81,7 @@ function bindInventoryForm() {
       showToast('กรุณาแนบรูปสลิป/บิลซื้อสินค้าก่อนบันทึก', true);
       return;
     }
-    const timestamp = new Date().toISOString().replace('T', ' ').slice(0, 19);
+    const timestamp = thaiNow();
 
     if (editingInvIndex !== null) {
       if (!canEditDelete()) { showToast('เฉพาะ Admin เท่านั้นที่แก้ไขได้', true); return; }

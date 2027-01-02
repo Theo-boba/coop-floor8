@@ -1,4 +1,4 @@
-const CACHE_NAME = 'coop8-pwa-v3';
+const CACHE_NAME = 'coop8-pwa-v7';
 const CORE_ASSETS = [
   './',
   './index.html',

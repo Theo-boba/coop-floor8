@@ -38,7 +38,8 @@
     };
     const b = document.createElement('button');
     b.textContent = '🔑 เปลี่ยนรหัส';
-    b.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:40;padding:6px 10px;border-radius:999px;background:#fff;color:#064e3b;font-size:12px;box-shadow:0 2px 8px #0004';
+    b.type = 'button';
+    b.className = 'px-3 py-1.5 rounded-lg text-xs font-medium bg-white/20 hover:bg-white/30 transition';
     b.onclick = async () => {
       if (!localStorage.getItem('coop_token')) return alert('กรุณาเข้าสู่ระบบก่อน');
       const oldPassword = prompt('รหัสผ่านเดิม');
@@ -48,6 +49,7 @@
       const d = await r.json();
       alert(d.status === 'ok' ? 'เปลี่ยนรหัสแล้ว' : d.message);
     };
-    document.body.appendChild(b);
+    // วางข้างปุ่มออกจากระบบในส่วนหัว ไม่ลอยทับเมนู
+    document.querySelector('header button[onclick="logout()"]')?.before(b);
   });
 })();

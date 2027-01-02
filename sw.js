@@ -1,10 +1,17 @@
-const CACHE_NAME = 'coop8-pwa-v1';
+const CACHE_NAME = 'coop8-pwa-v2';
 const CORE_ASSETS = [
   './',
   './index.html',
-  './app.js',
   './style.css',
-  './manifest.json'
+  './manifest.json',
+  './auth.js',
+  './core.js',
+  './dashboard.js',
+  './pos.js',
+  './inventory.js',
+  './shares.js',
+  './fixes.js',
+  './main.js'
 ];
 
 // ติดตั้ง Service Worker และเก็บไฟล์หลักไว้ในแคช

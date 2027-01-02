@@ -1,4 +1,4 @@
-const CACHE_NAME = 'coop8-pwa-v4';
+const CACHE_NAME = 'coop8-pwa-v3';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -11,7 +11,6 @@ const CORE_ASSETS = [
   './inventory.js',
   './shares.js',
   './fixes.js',
-  './attendance.js',
   './main.js'
 ];
 

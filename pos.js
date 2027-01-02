@@ -365,48 +365,37 @@ function updatePosResumeBtn() {
   btn.textContent = `▶️ เรียกบิล (${posHeldBills.length})`;
 }
 
+let checkoutBusy = false;
+let checkoutRef = null; // ใช้เลขบิลเดิมเมื่อกดซ้ำหลังเน็ตหลุด กันบันทึกสองครั้ง
+
 async function checkoutPos() {
+  if (checkoutBusy) return;
   if (!posCart.length) { showToast('กรุณาเพิ่มสินค้าลงตะกร้าก่อนคิดเงิน', true); return; }
   const total = posCart.reduce((s, c) => s + (c.qty * c.price), 0);
   const received = Number(document.getElementById('pos-cash-received')?.value) || 0;
   const payLabel = posPaymentMethod === 'transfer' ? 'โอน/พร้อมเพย์' : 'เงินสด';
-  const noteItems = posCart.map(c => `${c.name} x${c.qty}`).join(', ');
-  const timestamp = thaiNow();
+  const items = JSON.stringify(posCart.map(c => ({
+    name: c.name, qty: c.qty, price: c.price || 0, cost: c.cost || 0,
+    barcode: c.barcode || '', product_type: c.product_type || 'อาหาร/ขนม'
+  })));
+  const sig = items + posPaymentMethod;
+  if (checkoutRef?.sig !== sig) checkoutRef = { sig, ref: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}` };
 
-  const txItem = {
-    date: todayStr(),
-    member: currentUser ? currentUser.username : 'pos',
-    type: 'income',
-    category: 'ขายสินค้า',
-    amount: Number(total.toFixed(2)),
-    payment_method: posPaymentMethod,
-    note: `POS: [${payLabel}] ${noteItems}`
-  };
-  transactions.push(txItem);
-  localStorage.setItem('coop_tx', JSON.stringify(transactions));
-  await sendToSheet({ action: 'tx_add', ...txItem });
-
-  for (const c of posCart) {
-    let prevLeft = 0;
-    for (let i = inventory.length - 1; i >= 0; i--) {
-      if (String(inventory[i].name || '').trim() === c.name) { prevLeft = Number(inventory[i].qtyleft) || 0; break; }
-    }
-    const qtyleft = prevLeft - c.qty;
-    const invItem = {
-      timestamp, name: c.name, category: 'ขายออก (-)', qty: -c.qty, qtyleft,
-      cost: c.cost || 0, price: c.price || 0, barcode: c.barcode || '',
-      product_type: c.product_type || 'อาหาร/ขนม', note: `POS [${payLabel}]`
-    };
-    inventory.push(invItem);
-    await sendToSheet({ action: 'inv_add', ...invItem });
+  checkoutBusy = true;
+  try {
+    const ok = await sendToSheet({
+      action: 'pos_checkout', ref: checkoutRef.ref, items,
+      date: todayStr(), timestamp: thaiNow(), payment_method: posPaymentMethod
+    });
+    if (!ok) return; // ตะกร้ายังอยู่ กดคิดเงินซ้ำได้
+    checkoutRef = null;
+    broadcastCustomerDisplay({ status: 'thankyou', paidTotal: total, paidMethod: posPaymentMethod, received, change: Math.max(0, received - total) });
+    clearPosCart();
+    showToast(`คิดเงินสำเร็จ ${fmtMoney(total)} (${payLabel})`);
+    await syncFromSheets(false);
+  } finally {
+    checkoutBusy = false;
   }
-  localStorage.setItem('coop_inventory', JSON.stringify(inventory));
-
-  broadcastCustomerDisplay({ status: 'thankyou', paidTotal: total, paidMethod: posPaymentMethod, received, change: Math.max(0, received - total) });
-  clearPosCart();
-  renderAll();
-  showToast(`คิดเงินสำเร็จ ${fmtMoney(total)} (${payLabel})`);
-  await syncFromSheets(false);
 }
 
 function togglePosScanner() {

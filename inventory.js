@@ -340,7 +340,7 @@ async function deleteInv(index) {
   renderAll();
   const res = await sendToSheet({ action: 'inv_delete', id: it.id ?? '', rowIndex: index });
   let okTx = true;
-  if (txToDelete) okTx = await sendToSheet({ action: 'tx_delete', id: txToDelete.id, rowIndex: txToDelete.idx });
+  if (txToDelete) okTx = true /* Worker ลบรายการที่ผูกกันให้แล้ว */;
   if (res && okTx) {
     showToast(txToDelete ? 'ลบรายการคลังสินค้าและรายจ่ายที่ผูกกันแล้ว' : 'ลบรายการคลังสินค้าแล้ว');
     await syncFromSheets(false);

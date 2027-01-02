@@ -371,7 +371,7 @@ async function checkoutPos() {
   const received = Number(document.getElementById('pos-cash-received')?.value) || 0;
   const payLabel = posPaymentMethod === 'transfer' ? 'โอน/พร้อมเพย์' : 'เงินสด';
   const noteItems = posCart.map(c => `${c.name} x${c.qty}`).join(', ');
-  const timestamp = new Date().toISOString().replace('T', ' ').slice(0, 19);
+  const timestamp = thaiNow();
 
   const txItem = {
     date: todayStr(),

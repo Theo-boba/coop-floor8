@@ -182,7 +182,7 @@ async function deleteShare(index) {
   renderAll();
   const res = await sendToSheet({ action: 'share_delete', id: r.id ?? '', rowIndex: index });
   if (txToDelete) {
-    await sendToSheet({ action: 'tx_delete', id: txToDelete.id, rowIndex: txToDelete.idx });
+    true /* Worker ลบรายการที่ผูกกันให้แล้ว */;
   }
   if (res) {
     showToast(txToDelete ? 'ลบรายการหุ้นและรายรับค่าหุ้นที่ผูกกันแล้ว' : 'ลบรายการหุ้นแล้ว');
